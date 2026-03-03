@@ -1,17 +1,19 @@
 import * as PATH from 'path'
 import { assert, mockImport, stub, test } from 'ubqtest'
+import { pathToFileURL } from 'url'
 import { inspect } from 'util'
 
 for (const platform of ['win32', 'posix'] as const) {
   test(platform, async () => {
     stub(process, 'platform', platform as NodeJS.Platform)
     const path = PATH[platform] || PATH
-    const { default: pathArg } = await mockImport(
+    const sep = path.sep
+    const { pathArg } = await mockImport(
       () => import('../src/path-arg.js'),
       [[() => import('path'), path]],
     )
 
-    assert.equal(pathArg('a/b/c'), path.resolve('a/b/c'))
+    assert.equal(pathArg('a/b/c'), 'a/b/c')
     assert.throws(() => pathArg('a\0b'), {
       message: 'path must be a string without null bytes',
     })
@@ -51,15 +53,33 @@ for (const platform of ['win32', 'posix'] as const) {
     assert.throws(() => pathArg('/', { preserveRoot: undefined }), {
       code: 'ERR_PRESERVE_ROOT',
     })
-    assert.equal(pathArg('/', { preserveRoot: false }), path.resolve('/'))
+    assert.equal(pathArg('/', { preserveRoot: false }), '/')
 
     //@ts-expect-error
     assert.throws(() => pathArg({}), {
       code: 'ERR_INVALID_ARG_TYPE',
       path: {},
       message:
-        'The "path" argument must be of type string. ' +
+        'The "path" argument must be of type string, Buffer, or "file:" URL. ' +
         'Received an instance of Object',
+      name: 'TypeError',
+    })
+    assert.equal(pathArg(pathToFileURL(process.cwd())), process.cwd())
+    assert.equal(pathArg('.'), process.cwd())
+    assert.equal(pathArg(Buffer.from('a/b/c/../.')), `a${sep}b`)
+    assert.throws(() => pathArg(''), {
+      message: "'ENOENT: no such file or directory, lstat ''",
+      errno: -2,
+      code: 'ENOENT',
+      syscall: 'lstat',
+      path: '',
+    })
+    assert.throws(() => pathArg(new URL('https://example.com/')), {
+      code: 'ERR_INVALID_ARG_TYPE',
+      path: {},
+      message:
+        'The "path" argument must be of type string, Buffer, or "file:" URL. ' +
+        `Received "https:" URL object`,
       name: 'TypeError',
     })
     //@ts-expect-error
@@ -67,7 +87,7 @@ for (const platform of ['win32', 'posix'] as const) {
       code: 'ERR_INVALID_ARG_TYPE',
       path: [],
       message:
-        'The "path" argument must be of type string. ' +
+        'The "path" argument must be of type string, Buffer, or "file:" URL. ' +
         'Received an instance of Array',
       name: 'TypeError',
     })
@@ -76,7 +96,7 @@ for (const platform of ['win32', 'posix'] as const) {
       code: 'ERR_INVALID_ARG_TYPE',
       path: Object.create(null) as object,
       message:
-        'The "path" argument must be of type string. ' +
+        'The "path" argument must be of type string, Buffer, or "file:" URL. ' +
         `Received ${inspect(Object.create(null))}`,
       name: 'TypeError',
     })
@@ -85,7 +105,7 @@ for (const platform of ['win32', 'posix'] as const) {
       code: 'ERR_INVALID_ARG_TYPE',
       path: true,
       message:
-        'The "path" argument must be of type string. ' +
+        'The "path" argument must be of type string, Buffer, or "file:" URL. ' +
         `Received type boolean true`,
       name: 'TypeError',
     })

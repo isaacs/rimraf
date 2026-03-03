@@ -1,5 +1,4 @@
 import { statSync } from 'fs'
-import { resolve } from 'path'
 import {
   afterEach,
   assert,
@@ -33,7 +32,7 @@ describe('mocky unit tests to select the correct function', () => {
       },
     },
     pathArg: {
-      default: (path: string) => {
+      pathArg: (path: string) => {
         CALLS.push(['pathArg', path])
         return path
       },
@@ -212,12 +211,12 @@ test('accept array of paths as first arg', async () => {
     true,
   )
   assert.deepEqual(ASYNC_CALLS, [
-    [resolve('a'), {}],
-    [resolve('b'), {}],
-    [resolve('c'), {}],
-    [resolve('i'), { x: 'ya' }],
-    [resolve('j'), { x: 'ya' }],
-    [resolve('k'), { x: 'ya' }],
+    ['a', {}],
+    ['b', {}],
+    ['c', {}],
+    ['i', { x: 'ya' }],
+    ['j', { x: 'ya' }],
+    ['k', { x: 'ya' }],
   ])
 
   assert.equal(rimrafSync(['x', 'y', 'z']), true)
@@ -228,12 +227,12 @@ test('accept array of paths as first arg', async () => {
     true,
   )
   assert.deepEqual(SYNC_CALLS, [
-    [resolve('x'), {}],
-    [resolve('y'), {}],
-    [resolve('z'), {}],
-    [resolve('m'), { cat: 'chai' }],
-    [resolve('n'), { cat: 'chai' }],
-    [resolve('o'), { cat: 'chai' }],
+    ['x', {}],
+    ['y', {}],
+    ['z', {}],
+    ['m', { cat: 'chai' }],
+    ['n', { cat: 'chai' }],
+    ['o', { cat: 'chai' }],
   ])
 })
 
