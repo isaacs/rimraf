@@ -31,6 +31,18 @@ Install with `npm install rimraf`.
 > **It is your responsibility as a user to never pass untrusted
 > user input to this module, or your system can be destroyed or
 > compromised.**
+>
+> ## TOCTOU is Unavoidable
+>
+> Any file-system path-based recursive-walking removal utility
+> will be subject to
+> [TOCTOU](https://cwe.mitre.org/data/definitions/367.html)
+> windows.
+>
+> **Never** use rimraf (or any other recursive file-removal
+> utility, including those built into Node, Bun, and Deno), if
+> there's a possibility that an untrusted agent could be
+> modifying the filesystem while the process is underway.
 
 ## Major Changes
 
