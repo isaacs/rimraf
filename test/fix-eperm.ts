@@ -1,46 +1,49 @@
-import t from 'tap'
+import { assert, mockImport, test } from 'ubqtest'
 
-t.test('works if it works', async t => {
-  const { fixEPERM, fixEPERMSync } = (await t.mockImport(
-    '../src/fix-eperm.js',
-  )) as typeof import('../src/fix-eperm.js')
-  let res: null | number = null
+test('works if it works', async () => {
+  const { fixEPERM, fixEPERMSync } = await mockImport(
+    () => import('../src/fix-eperm.js'),
+    [],
+  )
+  let res = null as null | number
   await fixEPERM(async () => (res = 1))('x')
-  t.equal(res, 1)
+  assert.equal(res, 1)
   fixEPERMSync(() => (res = 2))('x')
-  t.equal(res, 2)
+  assert.equal(res, 2)
 })
 
-t.test('throw non-EPERM just throws', async t => {
-  const { fixEPERM, fixEPERMSync } = (await t.mockImport(
-    '../src/fix-eperm.js',
-  )) as typeof import('../src/fix-eperm.js')
+test('throw non-EPERM just throws', async () => {
+  const { fixEPERM, fixEPERMSync } = await mockImport(
+    () => import('../src/fix-eperm.js'),
+    [],
+  )
   const fixed = fixEPERM(() => {
     throw new Error('oops')
   })
-  await t.rejects(fixed('x'), new Error('oops'))
+  await assert.rejects(fixed('x'), { message: 'oops' })
   const fixedSync = fixEPERMSync(() => {
     throw new Error('oops')
   })
-  t.throws(() => fixedSync('x'), new Error('oops'))
+  assert.throws(() => fixedSync('x'), { message: 'oops' })
 })
 
-t.test('throw ENOENT returns void', async t => {
+test('throw ENOENT returns void', async () => {
   const er = Object.assign(new Error('no ents'), { code: 'ENOENT' })
-  const { fixEPERM, fixEPERMSync } = (await t.mockImport(
-    '../src/fix-eperm.js',
-  )) as typeof import('../src/fix-eperm.js')
+  const { fixEPERM, fixEPERMSync } = await mockImport(
+    () => import('../src/fix-eperm.js'),
+    [],
+  )
   const fixed = fixEPERM(async () => {
     throw er
   })
-  await fixed('x').then(n => t.equal(n, undefined))
+  await fixed('x').then(n => assert.equal(n, undefined))
   const fixedSync = fixEPERMSync(() => {
     throw er
   })
-  t.equal(fixedSync('x'), undefined)
+  assert.equal(fixedSync('x'), undefined)
 })
 
-t.test('chmod and try again', async t => {
+test('chmod and try again', async () => {
   const seen = new Set<string>()
   const finished = new Set<string>()
   const eperm = Object.assign(new Error('perm'), { code: 'EPERM' })
@@ -49,38 +52,41 @@ t.test('chmod and try again', async t => {
       seen.add(p)
       throw eperm
     } else {
-      t.equal(chmods.has(p), true)
-      t.equal(finished.has(p), false)
+      assert.equal(chmods.has(p), true)
+      assert.equal(finished.has(p), false)
       finished.add(p)
     }
   }
   const asyncMethod = async (p: string) => method(p)
   const chmods = new Set()
   const chmodSync = (p: string, mode: number) => {
-    t.equal(chmods.has(p), false)
+    assert.equal(chmods.has(p), false)
     chmods.add(p)
-    t.equal(mode, 0o666)
+    assert.equal(mode, 0o666)
   }
   const chmod = async (p: string, mode: number) => chmodSync(p, mode)
-  const { fixEPERM, fixEPERMSync } = (await t.mockImport(
-    '../src/fix-eperm.js',
-    {
-      '../src/fs.js': {
-        promises: { chmod },
-        chmodSync,
-      },
-    },
-  )) as typeof import('../src/fix-eperm.js')
+  const { fixEPERM, fixEPERMSync } = await mockImport(
+    () => import('../src/fix-eperm.js'),
+    [
+      [
+        () => import('../src/fs.js'),
+        {
+          promises: { chmod },
+          chmodSync,
+        } as unknown as typeof import('../src/fs.js'),
+      ],
+    ],
+  )
   const fixed = fixEPERM(asyncMethod)
   const fixedSync = fixEPERMSync(method)
-  await fixed('async').then(n => t.equal(n, undefined))
-  t.equal(fixedSync('sync'), undefined)
-  t.equal(chmods.size, 2)
-  t.equal(seen.size, 2)
-  t.equal(finished.size, 2)
+  await fixed('async').then(n => assert.equal(n, undefined))
+  assert.equal(fixedSync('sync'), undefined)
+  assert.equal(chmods.size, 2)
+  assert.equal(seen.size, 2)
+  assert.equal(finished.size, 2)
 })
 
-t.test('chmod ENOENT is fine, abort', async t => {
+test('chmod ENOENT is fine, abort', async () => {
   const seen = new Set<string>()
   const finished = new Set<string>()
   const eperm = Object.assign(new Error('perm'), { code: 'EPERM' })
@@ -89,39 +95,42 @@ t.test('chmod ENOENT is fine, abort', async t => {
       seen.add(p)
       throw eperm
     } else {
-      t.equal(chmods.has(p), true)
-      t.equal(finished.has(p), false)
+      assert.equal(chmods.has(p), true)
+      assert.equal(finished.has(p), false)
       finished.add(p)
     }
   }
   const asyncMethod = async (p: string) => method(p)
   const chmods = new Set()
   const chmodSync = (p: string, mode: number) => {
-    t.equal(chmods.has(p), false)
+    assert.equal(chmods.has(p), false)
     chmods.add(p)
-    t.equal(mode, 0o666)
+    assert.equal(mode, 0o666)
     throw Object.assign(new Error('no ent'), { code: 'ENOENT' })
   }
   const chmod = async (p: string, mode: number) => chmodSync(p, mode)
-  const { fixEPERM, fixEPERMSync } = (await t.mockImport(
-    '../src/fix-eperm.js',
-    {
-      '../src/fs.js': {
-        promises: { chmod },
-        chmodSync,
-      },
-    },
-  )) as typeof import('../src/fix-eperm.js')
+  const { fixEPERM, fixEPERMSync } = await mockImport(
+    () => import('../src/fix-eperm.js'),
+    [
+      [
+        () => import('../src/fs.js'),
+        {
+          promises: { chmod },
+          chmodSync,
+        } as unknown as typeof import('../src/fs.js'),
+      ],
+    ],
+  )
   const fixed = fixEPERM(asyncMethod)
   const fixedSync = fixEPERMSync(method)
-  await fixed('async').then(n => t.equal(n, undefined))
-  t.equal(fixedSync('sync'), undefined)
-  t.equal(chmods.size, 2)
-  t.equal(seen.size, 2)
-  t.equal(finished.size, 0)
+  await fixed('async').then(n => assert.equal(n, undefined))
+  assert.equal(fixedSync('sync'), undefined)
+  assert.equal(chmods.size, 2)
+  assert.equal(seen.size, 2)
+  assert.equal(finished.size, 0)
 })
 
-t.test('chmod other than ENOENT is failure', async t => {
+test('chmod other than ENOENT is failure', async () => {
   const seen = new Set()
   const finished = new Set()
   const eperm = Object.assign(new Error('perm'), { code: 'EPERM' })
@@ -130,34 +139,37 @@ t.test('chmod other than ENOENT is failure', async t => {
       seen.add(p)
       throw eperm
     } else {
-      t.equal(chmods.has(p), true)
-      t.equal(finished.has(p), false)
+      assert.equal(chmods.has(p), true)
+      assert.equal(finished.has(p), false)
       finished.add(p)
     }
   }
   const asyncMethod = async (p: string) => method(p)
   const chmods = new Set()
   const chmodSync = (p: string, mode: number) => {
-    t.equal(chmods.has(p), false)
+    assert.equal(chmods.has(p), false)
     chmods.add(p)
-    t.equal(mode, 0o666)
+    assert.equal(mode, 0o666)
     throw Object.assign(new Error('ent bro'), { code: 'OHNO' })
   }
   const chmod = async (p: string, mode: number) => chmodSync(p, mode)
-  const { fixEPERM, fixEPERMSync } = (await t.mockImport(
-    '../src/fix-eperm.js',
-    {
-      '../src/fs.js': {
-        promises: { chmod },
-        chmodSync,
-      },
-    },
-  )) as typeof import('../src/fix-eperm.js')
+  const { fixEPERM, fixEPERMSync } = await mockImport(
+    () => import('../src/fix-eperm.js'),
+    [
+      [
+        () => import('../src/fs.js'),
+        {
+          promises: { chmod },
+          chmodSync,
+        } as unknown as typeof import('../src/fs.js'),
+      ],
+    ],
+  )
   const fixed = fixEPERM(asyncMethod)
   const fixedSync = fixEPERMSync(method)
-  await t.rejects(fixed('async'), { code: 'EPERM' })
-  t.throws(() => fixedSync('sync'), { code: 'EPERM' })
-  t.equal(chmods.size, 2)
-  t.equal(seen.size, 2)
-  t.equal(finished.size, 0)
+  await assert.rejects(fixed('async'), { code: 'EPERM' })
+  assert.throws(() => fixedSync('sync'), { code: 'EPERM' })
+  assert.equal(chmods.size, 2)
+  assert.equal(seen.size, 2)
+  assert.equal(finished.size, 0)
 })

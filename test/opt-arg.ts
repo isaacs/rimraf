@@ -1,5 +1,5 @@
-import t from 'tap'
-import { optArg as oa, optArgSync as oas } from '../dist/esm/opt-arg.js'
+import { assert, test } from 'ubqtest'
+import { optArg as oa, optArgSync as oas } from '../src/opt-arg.js'
 import type {
   RimrafAsyncOptions,
   RimrafSyncOptions,
@@ -8,21 +8,35 @@ import type {
 const asyncOpt = { a: 1 } as unknown as RimrafAsyncOptions
 const syncOpt = { s: 1 } as unknown as RimrafSyncOptions
 
-t.same(oa(asyncOpt), asyncOpt, 'returns equivalent object if provided')
-t.same(oas(syncOpt), oa(syncOpt), 'optArgSync does the same thing')
-t.same(oa(), {}, 'returns new object otherwise')
-t.same(oas(), {}, 'returns new object otherwise, sync')
+test('basic option handling', () => {
+  assert.deepEqual<unknown>(
+    oa(asyncOpt),
+    asyncOpt,
+    'returns equivalent object if provided',
+  )
+  assert.deepEqual<unknown>(
+    oas(syncOpt),
+    oa(syncOpt),
+    'optArgSync does the same thing',
+  )
+  assert.deepEqual<unknown>(oa(), {}, 'returns new object otherwise')
+  assert.deepEqual<unknown>(
+    oas(),
+    {},
+    'returns new object otherwise, sync',
+  )
 
-//@ts-expect-error
-t.throws(() => oa(true))
-//@ts-expect-error
-t.throws(() => oa(null))
-//@ts-expect-error
-t.throws(() => oa('hello'))
-//@ts-expect-error
-t.throws(() => oa({ maxRetries: 'banana' }))
+  //@ts-expect-error
+  assert.throws(() => oa(true), Error)
+  //@ts-expect-error
+  assert.throws(() => oa(null), Error)
+  //@ts-expect-error
+  assert.throws(() => oa('hello'), Error)
+  //@ts-expect-error
+  assert.throws(() => oa({ maxRetries: 'banana' }), Error)
+})
 
-t.test('every kind of invalid option value', t => {
+test('every kind of invalid option value', () => {
   // skip them when it's undefined, and skip the case
   // where they're all undefined, otherwise try every
   // possible combination of the values here.
@@ -34,6 +48,7 @@ t.test('every kind of invalid option value', t => {
     /hi/,
     Symbol.for('hi'),
   ]
+  const wrong: unknown[] = []
   for (const preserveRoot of badBool) {
     for (const tmp of badStr) {
       for (const maxRetries of badNum) {
@@ -65,7 +80,7 @@ t.test('every kind of invalid option value', t => {
                   //@ts-expect-error
                   tmp,
                 })
-                t.fail('expected throw for invalid options', {
+                wrong.push({
                   preserveRoot,
                   maxRetries,
                   retryDelay,
@@ -80,10 +95,10 @@ t.test('every kind of invalid option value', t => {
       }
     }
   }
-  t.end()
+  assert.deepEqual(wrong, [], 'expected throw for invalid options')
 })
 
-t.test('test every allowed combination', t => {
+test('test every allowed combination', () => {
   const goodBool = [undefined, true, false]
   // note that a few of these actually aren't *valid*,
   // but it's verifying what the initial opt checker does.
@@ -95,45 +110,44 @@ t.test('test every allowed combination', t => {
         for (const retryDelay of goodNum) {
           for (const backoff of goodNum) {
             for (const maxBackoff of goodNum) {
-              // just verify it doesn't throw
-              oa({
+              const opt = {
                 preserveRoot,
                 maxRetries,
                 retryDelay,
                 backoff,
                 maxBackoff,
                 tmp,
-              })
+              }
+              assert.deepEqual<unknown>(oa(opt), opt)
             }
           }
         }
       }
     }
   }
-  t.end()
 })
 
-t.test('glob option handling', t => {
-  t.same(oa({ glob: true }), {
+test('glob option handling', () => {
+  assert.deepEqual(oa({ glob: true }), {
     glob: { absolute: true, withFileTypes: false },
   })
   const gws = oa({
     signal: { x: 1 } as unknown as AbortSignal,
     glob: true,
   })
-  t.same(gws, {
+  assert.deepEqual<unknown>(gws, {
     signal: { x: 1 },
     glob: { absolute: true, signal: { x: 1 }, withFileTypes: false },
   })
-  t.equal(gws.signal, gws.glob?.signal)
-  t.same(oa({ glob: { nodir: true } }), {
+  assert.equal(gws.signal, gws.glob?.signal)
+  assert.deepEqual(oa({ glob: { nodir: true } }), {
     glob: { absolute: true, nodir: true, withFileTypes: false },
   })
   const gwsg = oa({
     signal: { x: 1 } as unknown as AbortSignal,
     glob: { nodir: true },
   })
-  t.same(gwsg, {
+  assert.deepEqual<unknown>(gwsg, {
     signal: { x: 1 },
     glob: {
       absolute: true,
@@ -142,8 +156,8 @@ t.test('glob option handling', t => {
       signal: { x: 1 },
     },
   })
-  t.equal(gwsg.signal, gwsg.glob?.signal)
-  t.same(
+  assert.equal(gwsg.signal, gwsg.glob?.signal)
+  assert.deepEqual<unknown>(
     oa({
       signal: { x: 1 } as unknown as AbortSignal,
       glob: { nodir: true, signal: { y: 1 } as unknown as AbortSignal },
@@ -158,5 +172,4 @@ t.test('glob option handling', t => {
       },
     },
   )
-  t.end()
 })

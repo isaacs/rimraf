@@ -1,45 +1,45 @@
-import t from 'tap'
+import { assert, test } from 'ubqtest'
 import { ignoreENOENT, ignoreENOENTSync } from '../src/ignore-enoent.js'
 
 const enoent = () => Object.assign(new Error('no ent'), { code: 'ENOENT' })
 const eperm = () => Object.assign(new Error('eperm'), { code: 'EPERM' })
 
-t.test('async', async t => {
-  t.resolves(ignoreENOENT(Promise.reject(enoent())), 'enoent is fine')
-  t.rejects(
+test('async', async () => {
+  assert.equal(
+    await ignoreENOENT(Promise.reject(enoent())),
+    undefined,
+    'enoent is fine',
+  )
+  await assert.rejects(
     ignoreENOENT(Promise.reject(eperm())),
     { code: 'EPERM' },
     'eperm is not',
   )
   const rethrow = new Error('rethrow')
-  t.rejects(
+  await assert.rejects(
     ignoreENOENT(Promise.reject(eperm()), rethrow),
-    rethrow,
+    { message: rethrow.message },
     'or rethrows passed in error',
   )
 })
 
-t.test('sync', t => {
+test('sync', () => {
   const throwEnoent = () => {
     throw enoent()
   }
   const throwEperm = () => {
     throw eperm()
   }
-  t.doesNotThrow(
-    () => ignoreENOENTSync(throwEnoent),
-    'enoent is fine sync',
-  )
-  t.throws(
+  ignoreENOENTSync(throwEnoent) // enoent is fine sync
+  assert.throws(
     () => ignoreENOENTSync(throwEperm),
     { code: 'EPERM' },
     'eperm is not fine sync',
   )
   const rethrow = new Error('rethrow')
-  t.throws(
+  assert.throws(
     () => ignoreENOENTSync(throwEperm, rethrow),
-    rethrow,
+    { message: rethrow.message },
     'or rethrows passed in error',
   )
-  t.end()
 })

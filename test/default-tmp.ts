@@ -1,18 +1,27 @@
-import t from 'tap'
+import {
+  assert,
+  beforeAll,
+  describe,
+  mockImport,
+  stub,
+  test,
+} from 'ubqtest'
 
 import { tmpdir } from 'os'
 import { win32 } from 'path'
+import type { promises, statSync } from '../src/fs.js'
 
-t.test('posix platform', async t => {
-  t.intercept(process, 'platform', { value: 'posix' })
-  const { defaultTmp, defaultTmpSync } = (await t.mockImport(
-    '../src/default-tmp.js',
+test('posix platform', async () => {
+  stub(process, 'platform', 'posix' as NodeJS.Platform)
+  const { defaultTmp, defaultTmpSync } = (await mockImport(
+    () => import('../src/default-tmp.js'),
+    [],
   )) as typeof import('../src/default-tmp.js')
-  t.equal(defaultTmpSync('anything'), tmpdir())
-  t.equal(await defaultTmp('anything').then(t => t), tmpdir())
+  assert.equal(defaultTmpSync('anything'), tmpdir())
+  assert.equal(await defaultTmp('anything').then(t => t), tmpdir())
 })
 
-t.test('windows', async t => {
+describe('windows', () => {
   const tempDirCheck = (path: string) => {
     switch (path.toLowerCase()) {
       case 'd:\\temp':
@@ -23,22 +32,27 @@ t.test('windows', async t => {
         throw Object.assign(new Error('no ents here'), { code: 'ENOENT' })
     }
   }
-  t.intercept(process, 'platform', { value: 'win32' })
-  const { defaultTmp, defaultTmpSync } = (await t.mockImport(
-    '../src/default-tmp.js',
-    {
-      os: {
-        tmpdir: () => 'C:\\Windows\\Temp',
-      },
-      path: win32,
-      '../src/fs.js': {
-        statSync: tempDirCheck,
-        promises: {
-          stat: async (path: string) => tempDirCheck(path),
-        },
-      },
-    },
-  )) as typeof import('../src/default-tmp.js')
+  let defaultTmp: typeof import('../src/default-tmp.js').defaultTmp
+  let defaultTmpSync: typeof import('../src/default-tmp.js').defaultTmpSync
+  beforeAll(async () => {
+    stub(process, 'platform', 'win32')
+    ;({ defaultTmp, defaultTmpSync } = await mockImport(
+      () => import('../src/default-tmp.js'),
+      [
+        [() => import('os'), { tmpdir: () => 'C:\\Windows\\Temp' }],
+        [() => import('path'), win32],
+        [
+          () => import('../src/fs.js'),
+          {
+            statSync: tempDirCheck as unknown as typeof statSync,
+            promises: {
+              stat: async (path: string) => tempDirCheck(path),
+            } as unknown as typeof promises,
+          },
+        ],
+      ],
+    ))
+  })
 
   const expect = {
     'c:\\some\\path': 'C:\\Windows\\Temp',
@@ -52,11 +66,9 @@ t.test('windows', async t => {
   }
 
   for (const [path, tmp] of Object.entries(expect)) {
-    t.test(`${path} -> ${tmp}`, async t => {
-      t.equal(defaultTmpSync(path), tmp, 'sync')
-      t.equal(await defaultTmp(path), tmp, 'async')
+    test(`${path} -> ${tmp}`, async () => {
+      assert.equal(defaultTmpSync(path), tmp, 'sync')
+      assert.equal(await defaultTmp(path), tmp, 'async')
     })
   }
-
-  t.end()
 })

@@ -1,8 +1,18 @@
 import { spawn, spawnSync } from 'child_process'
 import { Dirent, readdirSync, statSync } from 'fs'
-import t from 'tap'
+import {
+  afterEach,
+  assert,
+  beforeEach,
+  describe,
+  mockImport,
+  spyOn,
+  stub,
+  test,
+  testdir,
+} from 'ubqtest'
 import type { RimrafOptions } from '../src/index.js'
-import { basename, join, resolve } from 'path'
+import { basename, resolve } from 'path'
 import { loadPackageJson } from 'package-json-from-dist'
 
 const { version } = loadPackageJson(
@@ -12,11 +22,10 @@ const { version } = loadPackageJson(
   version: string
 }
 
-// Have to use the dist file otherwise coverage doesn't work
-// Could be a tap bug or misconfiguration?
-const SRC_DIR = '../dist/esm'
-
-const binDist = join(SRC_DIR, 'bin.mjs')
+// A child process runs in plain node, which does not load the
+// './index.js' import of src/bin.mts from index.ts. So the tests that
+// spawn the bin run the build.
+const binDist = '../dist/esm/bin.mjs'
 const spawnSyncBin = (args: string[]) =>
   spawnSync(
     process.execPath,
@@ -41,17 +50,26 @@ const spawnBin = (args: string[]) => {
 }
 const mockBin = async (
   argv: string[],
-  mocks: Record<string, unknown>,
+  indexMock: Partial<typeof import('../src/index.js')>,
 ): Promise<number> =>
   new Promise(res => {
-    t.intercept(process, 'argv', {
-      value: [process.execPath, basename(binDist), ...argv],
-    })
-    t.intercept(process, 'exit', { value: (code: number) => res(code) })
-    void t.mockImport(binDist, mocks)
+    stub(process, 'argv', [process.execPath, basename(binDist), ...argv])
+    stub(process, 'exit', ((code: number) =>
+      res(code)) as typeof process.exit)
+    void mockImport(
+      () => import('../src/bin.mjs'),
+      [[() => import('../src/index.js'), indexMock]],
+    )
   })
 
-t.test('basic arg parsing stuff', async t => {
+// replace a console method, and return a function that gives the
+// args of each call since the last time it was called
+const capture = (key: 'log' | 'error') => {
+  const s = spyOn(console, key, () => {})
+  return () => s.calls.splice(0).map(c => c.args)
+}
+
+describe('basic arg parsing stuff', () => {
   const impls = new Map([
     ['rimraf', 'rimraf'],
     ['native', 'native'],
@@ -61,69 +79,72 @@ t.test('basic arg parsing stuff', async t => {
     ['moveRemove', 'move-remove'],
   ])
 
-  const CALLS: [string, string, RimrafOptions][] = []
-  t.afterEach(() => (CALLS.length = 0))
+  const CALLS: [string, string | string[], RimrafOptions][] = []
+  afterEach(() => (CALLS.length = 0))
   const { rimraf, ...mocks } = [...impls.entries()].reduce<
-    Record<string, (path: string, opt: RimrafOptions) => Promise<number>>
+    Record<
+      string,
+      (path: string | string[], opt: RimrafOptions) => Promise<number>
+    >
   >((acc, [k, v]) => {
     acc[k] = async (path, opt) => CALLS.push([v, path, opt])
     return acc
   }, {})
-  const logs = t.capture(console, 'log').args
-  const errs = t.capture(console, 'error').args
+  let logs: () => unknown[][]
+  let errs: () => unknown[][]
+  beforeEach(() => {
+    logs = capture('log')
+    errs = capture('error')
+  })
   const bin = (...argv: string[]) =>
     mockBin(argv, {
-      [join(SRC_DIR, 'index.js')]: {
-        rimraf: Object.assign(rimraf!, mocks),
-        ...mocks,
-      },
-    })
+      rimraf: Object.assign(rimraf!, mocks),
+      ...mocks,
+    } as unknown as Partial<typeof import('../src/index.js')>)
 
-  t.test('binary version', t => {
+  describe('binary version', () => {
     const cases = [['--version'], ['a', 'b', '--version', 'c']]
     for (const c of cases) {
-      t.test(c.join(' '), async t => {
-        t.equal(await bin(...c), 0)
-        t.strictSame(logs(), [[version]])
-        t.strictSame(errs(), [])
-        t.same(CALLS, [])
+      test(c.join(' '), async () => {
+        assert.equal(await bin(...c), 0)
+        assert.deepEqual(logs(), [[version]])
+        assert.deepEqual(errs(), [])
+        assert.deepEqual(CALLS, [])
       })
     }
-    t.end()
   })
 
-  t.test('helpful output', t => {
+  describe('helpful output', () => {
     const cases = [['-h'], ['--help'], ['a', 'b', '--help', 'c']]
     for (const c of cases) {
-      t.test(c.join(' '), async t => {
-        t.equal(await bin(...c), 0)
+      test(c.join(' '), async () => {
+        assert.equal(await bin(...c), 0)
         const l = logs()
-        t.equal(l.length, 1)
-        t.match(l[0]![0], `rimraf version ${version}`)
-        t.strictSame(errs(), [])
-        t.same(CALLS, [])
+        assert.equal(l.length, 1)
+        assert.contains(l[0]![0] as string, `rimraf version ${version}`)
+        assert.deepEqual(errs(), [])
+        assert.deepEqual(CALLS, [])
       })
     }
-    t.end()
   })
 
-  t.test('no paths', async t => {
-    t.equal(await bin(), 1)
-    t.strictSame(logs(), [])
-    t.strictSame(errs(), [
+  test('no paths', async () => {
+    assert.equal(await bin(), 1)
+    assert.deepEqual(logs(), [])
+    assert.deepEqual(errs(), [
       ['rimraf: must provide a path to remove'],
       ['run `rimraf --help` for usage information'],
     ])
   })
 
-  t.test('unnecessary -rf', async t => {
-    t.equal(await bin('-rf', 'foo'), 0)
-    t.equal(await bin('-fr', 'foo'), 0)
-    t.equal(await bin('foo', '-rf'), 0)
-    t.equal(await bin('foo', '-fr'), 0)
-    t.strictSame(logs(), [])
-    t.strictSame(errs(), [])
-    t.same(CALLS, [
+  test('unnecessary -rf', async () => {
+    assert.equal(await bin('-rf', 'foo'), 0)
+    assert.equal(await bin('-fr', 'foo'), 0)
+    assert.equal(await bin('foo', '-rf'), 0)
+    assert.equal(await bin('foo', '-fr'), 0)
+    assert.deepEqual(logs(), [])
+    assert.deepEqual(errs(), [])
+    assert.deepEqual(CALLS, [
       ['rimraf', ['foo'], {}],
       ['rimraf', ['foo'], {}],
       ['rimraf', ['foo'], {}],
@@ -131,47 +152,47 @@ t.test('basic arg parsing stuff', async t => {
     ])
   })
 
-  t.test('verbose', async t => {
-    t.equal(await bin('-v', 'foo'), 0)
-    t.equal(await bin('--verbose', 'foo'), 0)
-    t.equal(await bin('-v', '-V', '--verbose', 'foo'), 0)
-    t.strictSame(logs(), [])
-    t.strictSame(errs(), [])
+  test('verbose', async () => {
+    assert.equal(await bin('-v', 'foo'), 0)
+    assert.equal(await bin('--verbose', 'foo'), 0)
+    assert.equal(await bin('-v', '-V', '--verbose', 'foo'), 0)
+    assert.deepEqual(logs(), [])
+    assert.deepEqual(errs(), [])
     for (const c of CALLS) {
-      t.equal(c[0], 'rimraf')
-      t.same(c[1], ['foo'])
-      t.type(c[2].filter, 'function')
-      t.equal(c[2].filter?.('x', new Dirent()), true)
+      assert.equal(c[0], 'rimraf')
+      assert.deepEqual(c[1], ['foo'])
+      assert.equal(typeof c[2].filter, 'function')
+      assert.equal(c[2].filter?.('x', new Dirent()), true)
 
-      t.strictSame(logs(), [['x']])
+      assert.deepEqual(logs(), [['x']])
     }
   })
 
-  t.test('silent', async t => {
-    t.equal(await bin('-V', 'foo'), 0)
-    t.equal(await bin('--no-verbose', 'foo'), 0)
-    t.equal(await bin('-V', '-v', '--no-verbose', 'foo'), 0)
-    t.strictSame(logs(), [])
-    t.strictSame(errs(), [])
+  test('silent', async () => {
+    assert.equal(await bin('-V', 'foo'), 0)
+    assert.equal(await bin('--no-verbose', 'foo'), 0)
+    assert.equal(await bin('-V', '-v', '--no-verbose', 'foo'), 0)
+    assert.deepEqual(logs(), [])
+    assert.deepEqual(errs(), [])
     for (const c of CALLS) {
-      t.equal(c[0], 'rimraf')
-      t.same(c[1], ['foo'])
-      t.type(c[2].filter, 'undefined')
+      assert.equal(c[0], 'rimraf')
+      assert.deepEqual(c[1], ['foo'])
+      assert.equal(typeof c[2].filter, 'undefined')
 
-      t.strictSame(logs(), [])
+      assert.deepEqual(logs(), [])
     }
   })
 
-  t.test('glob true', async t => {
-    t.equal(await bin('-g', 'foo'), 0)
-    t.equal(await bin('--glob', 'foo'), 0)
-    t.equal(await bin('-G', '-g', 'foo'), 0)
-    t.equal(await bin('-g', '-G', 'foo'), 0)
-    t.equal(await bin('-G', 'foo'), 0)
-    t.equal(await bin('--no-glob', 'foo'), 0)
-    t.strictSame(logs(), [])
-    t.strictSame(errs(), [])
-    t.same(CALLS, [
+  test('glob true', async () => {
+    assert.equal(await bin('-g', 'foo'), 0)
+    assert.equal(await bin('--glob', 'foo'), 0)
+    assert.equal(await bin('-G', '-g', 'foo'), 0)
+    assert.equal(await bin('-g', '-G', 'foo'), 0)
+    assert.equal(await bin('-G', 'foo'), 0)
+    assert.equal(await bin('--no-glob', 'foo'), 0)
+    assert.deepEqual(logs(), [])
+    assert.deepEqual(errs(), [])
+    assert.deepEqual(CALLS, [
       ['rimraf', ['foo'], { glob: true }],
       ['rimraf', ['foo'], { glob: true }],
       ['rimraf', ['foo'], { glob: true }],
@@ -181,122 +202,120 @@ t.test('basic arg parsing stuff', async t => {
     ])
   })
 
-  t.test('dashdash', async t => {
-    t.equal(await bin('--', '-h'), 0)
-    t.strictSame(logs(), [])
-    t.strictSame(errs(), [])
-    t.same(CALLS, [['rimraf', ['-h'], {}]])
+  test('dashdash', async () => {
+    assert.equal(await bin('--', '-h'), 0)
+    assert.deepEqual(logs(), [])
+    assert.deepEqual(errs(), [])
+    assert.deepEqual(CALLS, [['rimraf', ['-h'], {}]])
   })
 
-  t.test('no preserve root', async t => {
-    t.equal(await bin('--no-preserve-root', 'foo'), 0)
-    t.strictSame(logs(), [])
-    t.strictSame(errs(), [])
-    t.same(CALLS, [['rimraf', ['foo'], { preserveRoot: false }]])
+  test('no preserve root', async () => {
+    assert.equal(await bin('--no-preserve-root', 'foo'), 0)
+    assert.deepEqual(logs(), [])
+    assert.deepEqual(errs(), [])
+    assert.deepEqual(CALLS, [['rimraf', ['foo'], { preserveRoot: false }]])
   })
-  t.test('yes preserve root', async t => {
-    t.equal(await bin('--preserve-root', 'foo'), 0)
-    t.strictSame(logs(), [])
-    t.strictSame(errs(), [])
-    t.same(CALLS, [['rimraf', ['foo'], { preserveRoot: true }]])
+  test('yes preserve root', async () => {
+    assert.equal(await bin('--preserve-root', 'foo'), 0)
+    assert.deepEqual(logs(), [])
+    assert.deepEqual(errs(), [])
+    assert.deepEqual(CALLS, [['rimraf', ['foo'], { preserveRoot: true }]])
   })
-  t.test('yes preserve root, remove root', async t => {
-    t.equal(await bin('/'), 1)
-    t.strictSame(logs(), [])
-    t.strictSame(errs(), [
+  test('yes preserve root, remove root', async () => {
+    assert.equal(await bin('/'), 1)
+    assert.deepEqual(logs(), [])
+    assert.deepEqual(errs(), [
       [`rimraf: it is dangerous to operate recursively on '/'`],
       ['use --no-preserve-root to override this failsafe'],
     ])
-    t.same(CALLS, [])
+    assert.deepEqual(CALLS, [])
   })
-  t.test('no preserve root, remove root', async t => {
-    t.equal(await bin('/', '--no-preserve-root'), 0)
-    t.strictSame(logs(), [])
-    t.strictSame(errs(), [])
-    t.same(CALLS, [['rimraf', ['/'], { preserveRoot: false }]])
-  })
-
-  t.test('--tmp=<path>', async t => {
-    t.equal(await bin('--tmp=some-path', 'foo'), 0)
-    t.strictSame(logs(), [])
-    t.strictSame(errs(), [])
-    t.same(CALLS, [['rimraf', ['foo'], { tmp: 'some-path' }]])
+  test('no preserve root, remove root', async () => {
+    assert.equal(await bin('/', '--no-preserve-root'), 0)
+    assert.deepEqual(logs(), [])
+    assert.deepEqual(errs(), [])
+    assert.deepEqual(CALLS, [['rimraf', ['/'], { preserveRoot: false }]])
   })
 
-  t.test('--tmp=<path>', async t => {
-    t.equal(await bin('--backoff=1.3', 'foo'), 0)
-    t.strictSame(logs(), [])
-    t.strictSame(errs(), [])
-    t.same(CALLS, [['rimraf', ['foo'], { backoff: 1.3 }]])
+  test('--tmp=<path>', async () => {
+    assert.equal(await bin('--tmp=some-path', 'foo'), 0)
+    assert.deepEqual(logs(), [])
+    assert.deepEqual(errs(), [])
+    assert.deepEqual(CALLS, [['rimraf', ['foo'], { tmp: 'some-path' }]])
   })
 
-  t.test('--max-retries=n', async t => {
-    t.equal(await bin('--max-retries=100', 'foo'), 0)
-    t.strictSame(logs(), [])
-    t.strictSame(errs(), [])
-    t.same(CALLS, [['rimraf', ['foo'], { maxRetries: 100 }]])
+  test('--backoff=n', async () => {
+    assert.equal(await bin('--backoff=1.3', 'foo'), 0)
+    assert.deepEqual(logs(), [])
+    assert.deepEqual(errs(), [])
+    assert.deepEqual(CALLS, [['rimraf', ['foo'], { backoff: 1.3 }]])
   })
 
-  t.test('--retry-delay=n', async t => {
-    t.equal(await bin('--retry-delay=100', 'foo'), 0)
-    t.strictSame(logs(), [])
-    t.strictSame(errs(), [])
-    t.same(CALLS, [['rimraf', ['foo'], { retryDelay: 100 }]])
+  test('--max-retries=n', async () => {
+    assert.equal(await bin('--max-retries=100', 'foo'), 0)
+    assert.deepEqual(logs(), [])
+    assert.deepEqual(errs(), [])
+    assert.deepEqual(CALLS, [['rimraf', ['foo'], { maxRetries: 100 }]])
   })
 
-  t.test('--uknown-option', async t => {
-    t.equal(await bin('--unknown-option=100', 'foo'), 1)
-    t.strictSame(logs(), [])
-    t.strictSame(errs(), [
+  test('--retry-delay=n', async () => {
+    assert.equal(await bin('--retry-delay=100', 'foo'), 0)
+    assert.deepEqual(logs(), [])
+    assert.deepEqual(errs(), [])
+    assert.deepEqual(CALLS, [['rimraf', ['foo'], { retryDelay: 100 }]])
+  })
+
+  test('--uknown-option', async () => {
+    assert.equal(await bin('--unknown-option=100', 'foo'), 1)
+    assert.deepEqual(logs(), [])
+    assert.deepEqual(errs(), [
       ['unknown option: --unknown-option=100'],
       ['run `rimraf --help` for usage information'],
     ])
-    t.same(CALLS, [])
+    assert.deepEqual(CALLS, [])
   })
 
-  t.test('--impl=asdf', async t => {
-    t.equal(await bin('--impl=asdf', 'foo'), 1)
-    t.strictSame(logs(), [])
-    t.strictSame(errs(), [
+  test('--impl=asdf', async () => {
+    assert.equal(await bin('--impl=asdf', 'foo'), 1)
+    assert.deepEqual(logs(), [])
+    assert.deepEqual(errs(), [
       ['unknown implementation: asdf'],
       ['run `rimraf --help` for usage information'],
     ])
-    t.same(CALLS, [])
+    assert.deepEqual(CALLS, [])
   })
 
-  t.test('native cannot do filters', async t => {
-    t.equal(await bin('--impl=native', '-v', 'foo'), 1)
-    t.strictSame(errs(), [
+  test('native cannot do filters', async () => {
+    assert.equal(await bin('--impl=native', '-v', 'foo'), 1)
+    assert.deepEqual(errs(), [
       ['native implementation does not support -v or -i'],
       ['run `rimraf --help` for usage information'],
     ])
-    t.strictSame(errs(), [])
-    t.equal(await bin('--impl=native', '-i', 'foo'), 1)
-    t.strictSame(errs(), [
+    assert.deepEqual(errs(), [])
+    assert.equal(await bin('--impl=native', '-i', 'foo'), 1)
+    assert.deepEqual(errs(), [
       ['native implementation does not support -v or -i'],
       ['run `rimraf --help` for usage information'],
     ])
-    t.same(CALLS, [])
-    t.strictSame(logs(), [])
+    assert.deepEqual(CALLS, [])
+    assert.deepEqual(logs(), [])
     // ok to turn it on and back off though
-    t.equal(await bin('--impl=native', '-i', '-I', 'foo'), 0)
-    t.same(CALLS, [['native', ['foo'], {}]])
+    assert.equal(await bin('--impl=native', '-i', '-I', 'foo'), 0)
+    assert.deepEqual(CALLS, [['native', ['foo'], {}]])
   })
 
   for (const impl of impls.values()) {
-    t.test(`--impl=${impl}`, async t => {
-      t.equal(await bin('foo', `--impl=${impl}`), 0)
-      t.strictSame(logs(), [])
-      t.strictSame(errs(), [])
-      t.same(CALLS, [[impl, ['foo'], {}]])
+    test(`--impl=${impl}`, async () => {
+      assert.equal(await bin('foo', `--impl=${impl}`), 0)
+      assert.deepEqual(logs(), [])
+      assert.deepEqual(errs(), [])
+      assert.deepEqual(CALLS, [[impl, ['foo'], {}]])
     })
   }
-
-  t.end()
 })
 
-t.test('actually delete something with it', async t => {
-  const path = t.testdir({
+test('actually delete something with it', async () => {
+  const path = testdir({
     a: {
       b: {
         c: '1',
@@ -304,12 +323,12 @@ t.test('actually delete something with it', async t => {
     },
   })
   const res = spawnSyncBin([path])
-  t.throws(() => statSync(path))
-  t.equal(res.status, 0)
+  assert.throws(() => statSync(path), Error)
+  assert.equal(res.status, 0)
 })
 
-t.test('print failure when impl throws', async t => {
-  const path = t.testdir({
+test('print failure when impl throws', async () => {
+  const path = testdir({
     a: {
       b: {
         c: '1',
@@ -317,22 +336,20 @@ t.test('print failure when impl throws', async t => {
     },
   })
   const err = new Error('simulated rimraf failure')
-  const logs = t.capture(console, 'log').args
-  const errs = t.capture(console, 'error').args
+  const logs = capture('log')
+  const errs = capture('error')
   const code = await mockBin([path], {
-    [join(SRC_DIR, 'index.js')]: {
-      rimraf: async () => {
-        throw err
-      },
-    },
+    rimraf: Object.assign(async () => {
+      throw err
+    }, {}) as unknown as typeof import('../src/index.js').rimraf,
   })
-  t.strictSame(logs(), [])
-  t.strictSame(errs(), [[err]])
-  t.equal(code, 1)
-  t.equal(statSync(path).isDirectory(), true)
+  assert.deepEqual(logs(), [])
+  assert.deepEqual(errs(), [[err]])
+  assert.equal(code, 1)
+  assert.equal(statSync(path).isDirectory(), true)
 })
 
-t.test('interactive deletes', t => {
+describe('interactive deletes', () => {
   const scripts = [
     ['a'],
     ['y', 'YOLO', 'no', 'quit'],
@@ -356,11 +373,11 @@ t.test('interactive deletes', t => {
   }
 
   for (const verbose of verboseOpt) {
-    t.test(verbose, async t => {
+    describe(verbose, () => {
       for (const s of scripts) {
         const script = s.slice()
-        t.test(script.join(', '), async t => {
-          const d = t.testdir(fixture)
+        test(script.join(', '), async () => {
+          const d = testdir(fixture)
           const child = spawnBin(['-i', verbose, d])
           const out: string[] = []
           const err: string[] = []
@@ -381,18 +398,16 @@ t.test('interactive deletes', t => {
             child.on(
               'close',
               (code: number | null, signal: NodeJS.Signals | null) => {
-                t.same(err, [], 'should not see any stderr')
-                t.equal(code, 0, 'code')
-                t.equal(signal, null, 'signal')
-                t.matchSnapshot(leftovers(d), 'had any leftover')
+                assert.deepEqual(err, [], 'should not see any stderr')
+                assert.equal(code, 0, 'code')
+                assert.equal(signal, null, 'signal')
+                assert.snapshot(leftovers(d), 'had any leftover')
                 res()
               },
             )
           })
         })
       }
-      t.end()
     })
   }
-  t.end()
 })

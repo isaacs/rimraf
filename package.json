@@ -35,13 +35,12 @@
   "repository": "git@github.com:isaacs/rimraf.git",
   "scripts": {
     "preversion": "npm test",
-    "postversion": "npm publish",
-    "prepublishOnly": "git push origin --follow-tags",
+    "postversion": "git push origin --follow-tags",
     "prepare": "tshy",
     "pretest": "npm run prepare",
     "presnap": "npm run prepare",
-    "test": "tap",
-    "snap": "tap",
+    "test": "ubq",
+    "snap": "ubq --update",
     "format": "prettier --write . --log-level warn",
     "benchmark": "node benchmark/index.js",
     "typedoc": "typedoc --tsconfig .tshy/esm.json ./src/*.ts",
@@ -54,9 +53,9 @@
     "oxlint": "^1.91.0",
     "oxlint-tsgolint": "^7.0.2005",
     "prettier": "^3.9.10",
-    "tap": "^21.8.0",
     "tshy": "^4.1.4",
-    "typedoc": "^0.28.20"
+    "typedoc": "^0.28.20",
+    "ubqtest": "^1.7.0"
   },
   "funding": {
     "url": "https://github.com/sponsors/isaacs"
@@ -78,5 +77,11 @@
     "rmdir",
     "recursive"
   ],
-  "module": "./dist/esm/index.js"
+  "module": "./dist/esm/index.js",
+  "ubq": {
+    "include": [
+      "test/**/*.ts"
+    ],
+    "coverage": "full"
+  }
 }

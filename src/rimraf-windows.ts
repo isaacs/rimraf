@@ -108,6 +108,7 @@ const rimrafWindowsDir = async (
     /* c8 ignore start */
     if (entries) {
       if (errorCode(entries) === 'ENOENT') {
+        // ubq: not measured: only if the dir goes away after lstat
         return true
       }
       if (errorCode(entries) !== 'ENOTDIR') {
@@ -162,6 +163,7 @@ const rimrafWindowsDirSync = (
     /* c8 ignore start */
     if (entries) {
       if (errorCode(entries) === 'ENOENT') {
+        // ubq: not measured: only if the dir goes away after lstat
         return true
       }
       if (errorCode(entries) !== 'ENOTDIR') {

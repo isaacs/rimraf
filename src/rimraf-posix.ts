@@ -47,6 +47,7 @@ const rimrafPosixDir = async (
     /* c8 ignore start */
     if (entries) {
       if (errorCode(entries) === 'ENOENT') {
+        // ubq: not measured: only if the dir goes away after lstat
         return true
       }
       if (errorCode(entries) !== 'ENOTDIR') {
@@ -101,6 +102,7 @@ const rimrafPosixDirSync = (
     /* c8 ignore start */
     if (entries) {
       if (errorCode(entries) === 'ENOENT') {
+        // ubq: not measured: only if the dir goes away after lstat
         return true
       }
       if (errorCode(entries) !== 'ENOTDIR') {

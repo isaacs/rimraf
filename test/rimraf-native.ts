@@ -1,4 +1,4 @@
-import t from 'tap'
+import { assert, mockImport, test } from 'ubqtest'
 import type {
   RimrafAsyncOptions,
   RimrafSyncOptions,
@@ -16,15 +16,18 @@ const fs = {
   },
 }
 
-const { rimrafNative, rimrafNativeSync } = (await t.mockImport(
-  '../dist/esm/rimraf-native.js',
-  {
-    '../dist/esm/fs.js': fs,
-  },
-)) as typeof import('../dist/esm/rimraf-native.js')
+const { rimrafNative, rimrafNativeSync } = await mockImport(
+  () => import('../src/rimraf-native.js'),
+  [
+    [
+      () => import('../src/fs.js'),
+      fs as unknown as typeof import('../src/fs.js'),
+    ],
+  ],
+)
 
-t.test('calls the right node function', async t => {
+test('calls the right node function', async () => {
   await rimrafNative('path', { x: 'y' } as unknown as RimrafAsyncOptions)
   rimrafNativeSync('path', { a: 'b' } as unknown as RimrafSyncOptions)
-  t.matchSnapshot(CALLS)
+  assert.snapshot(CALLS)
 })

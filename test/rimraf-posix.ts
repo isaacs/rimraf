@@ -1,8 +1,15 @@
 import type { Dirent, Stats } from 'fs'
-import { statSync } from 'fs'
+import { statSync, symlinkSync } from 'fs'
 import * as PATH from 'path'
 import { basename, parse, relative } from 'path'
-import t from 'tap'
+import {
+  assert,
+  beforeAll,
+  describe,
+  mockImport,
+  test,
+  testdir,
+} from 'ubqtest'
 import { rimrafPosix, rimrafPosixSync } from '../src/rimraf-posix.js'
 import * as fs from '../src/fs.js'
 
@@ -28,190 +35,220 @@ const fixture = {
   },
 }
 
-t.test('actually delete some stuff', t => {
+describe('actually delete some stuff', () => {
   const { statSync } = fs
-  t.test('sync', t => {
-    const path = t.testdir(fixture)
+  test('sync', () => {
+    const path = testdir(fixture)
     rimrafPosixSync(path, {})
-    t.throws(() => statSync(path), { code: 'ENOENT' }, 'deleted')
-    t.doesNotThrow(
-      () => rimrafPosixSync(path, {}),
+    assert.throws(() => statSync(path), { code: 'ENOENT' }, 'deleted')
+    rimrafPosixSync(path, {}) // deleting a second time is OK
+  })
+  test('async', async () => {
+    const path = testdir(fixture)
+    await rimrafPosix(path, {})
+    assert.throws(() => statSync(path), { code: 'ENOENT' }, 'deleted')
+    assert.equal(
+      await rimrafPosix(path, {}),
+      true,
       'deleting a second time is OK',
     )
-    t.end()
   })
-  t.test('async', async t => {
-    const path = t.testdir(fixture)
-    await rimrafPosix(path, {})
-    t.throws(() => statSync(path), { code: 'ENOENT' }, 'deleted')
-    t.resolves(rimrafPosix(path, {}), 'deleting a second time is OK')
-  })
-  t.end()
 })
 
-t.test('throw unlink errors', async t => {
-  const { rimrafPosix, rimrafPosixSync } = (await t.mockImport(
-    '../src/rimraf-posix.js',
-    {
-      '../src/fs.js': t.createMock(fs, {
-        unlinkSync: () => {
-          throw Object.assign(new Error('cannot unlink'), { code: 'FOO' })
-        },
-        promises: {
-          unlink: async () => {
+test('throw unlink errors', async () => {
+  const { rimrafPosix, rimrafPosixSync } = await mockImport(
+    () => import('../src/rimraf-posix.js'),
+    [
+      [
+        () => import('../src/fs.js'),
+        {
+          unlinkSync: () => {
             throw Object.assign(new Error('cannot unlink'), {
               code: 'FOO',
             })
           },
-        },
-      }),
-    },
-  )) as typeof import('../src/rimraf-posix.js')
-  const path = t.testdir(fixture)
-  t.throws(() => rimrafPosixSync(path, {}), { code: 'FOO' })
-  t.rejects(rimrafPosix(path, {}), { code: 'FOO' })
+          promises: {
+            ...fs.promises,
+            unlink: async () => {
+              throw Object.assign(new Error('cannot unlink'), {
+                code: 'FOO',
+              })
+            },
+          },
+        } as unknown as typeof fs,
+      ],
+    ],
+  )
+  const path = testdir(fixture)
+  assert.throws(() => rimrafPosixSync(path, {}), { code: 'FOO' })
+  await assert.rejects(rimrafPosix(path, {}), { code: 'FOO' })
 })
 
-t.test('throw rmdir errors', async t => {
-  const { rimrafPosix, rimrafPosixSync } = (await t.mockImport(
-    '../src/rimraf-posix.js',
-    {
-      '../src/fs.js': t.createMock(fs, {
-        rmdirSync: () => {
-          throw Object.assign(new Error('cannot rmdir'), { code: 'FOO' })
-        },
-        promises: {
-          rmdir: async () => {
+test('throw rmdir errors', async () => {
+  const { rimrafPosix, rimrafPosixSync } = await mockImport(
+    () => import('../src/rimraf-posix.js'),
+    [
+      [
+        () => import('../src/fs.js'),
+        {
+          rmdirSync: () => {
             throw Object.assign(new Error('cannot rmdir'), { code: 'FOO' })
           },
-        },
-      }),
-    },
-  )) as typeof import('../src/rimraf-posix.js')
-  const path = t.testdir(fixture)
-  t.throws(() => rimrafPosixSync(path, {}), { code: 'FOO' })
-  t.rejects(rimrafPosix(path, {}), { code: 'FOO' })
+          promises: {
+            ...fs.promises,
+            rmdir: async () => {
+              throw Object.assign(new Error('cannot rmdir'), {
+                code: 'FOO',
+              })
+            },
+          },
+        } as unknown as typeof fs,
+      ],
+    ],
+  )
+  const path = testdir(fixture)
+  assert.throws(() => rimrafPosixSync(path, {}), { code: 'FOO' })
+  await assert.rejects(rimrafPosix(path, {}), { code: 'FOO' })
 })
 
-t.test('throw unexpected readdir errors', async t => {
-  const { rimrafPosix, rimrafPosixSync } = (await t.mockImport(
-    '../src/rimraf-posix.js',
-    {
-      '../src/readdir-or-error.js': (await t.mockImport(
-        '../src/readdir-or-error.js',
+test('throw unexpected readdir errors', async () => {
+  const { rimrafPosix, rimrafPosixSync } = await mockImport(
+    () => import('../src/rimraf-posix.js'),
+    [
+      [
+        () => import('../src/fs.js'),
         {
-          '../src/fs.js': t.createMock(fs, {
-            readdirSync: () => {
+          readdirSync: () => {
+            throw Object.assign(new Error('cannot readdir'), {
+              code: 'FOO',
+            })
+          },
+          promises: {
+            ...fs.promises,
+            readdir: async () => {
               throw Object.assign(new Error('cannot readdir'), {
                 code: 'FOO',
               })
             },
+          },
+        } as unknown as typeof fs,
+      ],
+    ],
+  )
+  const path = testdir(fixture)
+  assert.throws(() => rimrafPosixSync(path, {}), { code: 'FOO' })
+  await assert.rejects(rimrafPosix(path, {}), { code: 'FOO' })
+})
+
+describe('ignore ENOENTs from unlink/rmdir', () => {
+  let rimrafPosix: typeof import('../src/rimraf-posix.js').rimrafPosix
+  let rimrafPosixSync: typeof import('../src/rimraf-posix.js').rimrafPosixSync
+  beforeAll(async () => {
+    ;({ rimrafPosix, rimrafPosixSync } = await mockImport(
+      () => import('../src/rimraf-posix.js'),
+      [
+        [
+          () => import('../src/fs.js'),
+          {
+            // simulate a case where two rimrafs are happening in parallel,
+            // so the deletion happens AFTER the readdir, but before ours.
+            rmdirSync: (path: string) => {
+              fs.rmdirSync(path)
+              fs.rmdirSync(path)
+            },
+            unlinkSync: (path: string) => {
+              fs.unlinkSync(path)
+              fs.unlinkSync(path)
+            },
             promises: {
-              readdir: async () => {
-                throw Object.assign(new Error('cannot readdir'), {
-                  code: 'FOO',
-                })
+              ...fs.promises,
+              rmdir: async (path: string) => {
+                fs.rmdirSync(path)
+                return fs.promises.rmdir(path)
+              },
+              unlink: async (path: string) => {
+                fs.unlinkSync(path)
+                return fs.promises.unlink(path)
               },
             },
-          }),
-        },
-      )) as typeof import('../src/readdir-or-error.js'),
-    },
-  )) as typeof import('../src/rimraf-posix.js')
-  const path = t.testdir(fixture)
-  t.throws(() => rimrafPosixSync(path, {}), { code: 'FOO' })
-  t.rejects(rimrafPosix(path, {}), { code: 'FOO' })
-})
-
-t.test('ignore ENOENTs from unlink/rmdir', async t => {
-  const { rimrafPosix, rimrafPosixSync } = (await t.mockImport(
-    '../src/rimraf-posix.js',
-    {
-      '../src/fs.js': t.createMock(fs, {
-        // simulate a case where two rimrafs are happening in parallel,
-        // so the deletion happens AFTER the readdir, but before ours.
-        rmdirSync: (path: string) => {
-          fs.rmdirSync(path)
-          fs.rmdirSync(path)
-        },
-        unlinkSync: (path: string) => {
-          fs.unlinkSync(path)
-          fs.unlinkSync(path)
-        },
-        promises: {
-          rmdir: async (path: string) => {
-            fs.rmdirSync(path)
-            return fs.promises.rmdir(path)
-          },
-          unlink: async (path: string) => {
-            fs.unlinkSync(path)
-            return fs.promises.unlink(path)
-          },
-        },
-      }),
-    },
-  )) as typeof import('../src/rimraf-posix.js')
+          } as unknown as typeof fs,
+        ],
+      ],
+    ))
+  })
   const { statSync } = fs
-  t.test('sync', t => {
-    const path = t.testdir(fixture)
+  test('sync', () => {
+    const path = testdir(fixture)
     rimrafPosixSync(path, {})
-    t.throws(() => statSync(path), { code: 'ENOENT' }, 'deleted')
-    t.end()
+    assert.throws(() => statSync(path), { code: 'ENOENT' }, 'deleted')
   })
-  t.test('async', async t => {
-    const path = t.testdir(fixture)
+  test('async', async () => {
+    const path = testdir(fixture)
     await rimrafPosix(path, {})
-    t.throws(() => statSync(path), { code: 'ENOENT' }, 'deleted')
+    assert.throws(() => statSync(path), { code: 'ENOENT' }, 'deleted')
   })
-
-  t.end()
 })
 
-t.test('rimraffing root, do not actually rmdir root', async t => {
+describe('rimraffing root, do not actually rmdir root', () => {
   let ROOT: undefined | string = undefined
-  const { rimrafPosix, rimrafPosixSync } = (await t.mockImport(
-    '../src/rimraf-posix.js',
-    {
-      path: t.createMock(PATH, {
-        parse: (path: string) => {
-          const p = parse(path)
-          if (path === ROOT) {
-            p.root = path
-          }
-          return p
-        },
-      }),
-    },
-  )) as typeof import('../src/rimraf-posix.js')
-  t.test('async', async t => {
-    ROOT = t.testdir(fixture)
+  let rimrafPosix: typeof import('../src/rimraf-posix.js').rimrafPosix
+  let rimrafPosixSync: typeof import('../src/rimraf-posix.js').rimrafPosixSync
+  beforeAll(async () => {
+    ;({ rimrafPosix, rimrafPosixSync } = await mockImport(
+      () => import('../src/rimraf-posix.js'),
+      [
+        [
+          () => import('path'),
+          {
+            parse: (path: string) => {
+              const p = parse(path)
+              if (path === ROOT) {
+                p.root = path
+              }
+              return p
+            },
+          },
+        ],
+      ],
+    ))
+  })
+  test('async', async () => {
+    ROOT = testdir(fixture)
     await rimrafPosix(ROOT, { preserveRoot: false })
-    t.equal(fs.statSync(ROOT).isDirectory(), true, 'root still present')
-    t.same(fs.readdirSync(ROOT), [], 'entries all gone')
+    assert.equal(
+      fs.statSync(ROOT).isDirectory(),
+      true,
+      'root still present',
+    )
+    assert.deepEqual(fs.readdirSync(ROOT), [], 'entries all gone')
   })
-  t.test('sync', async t => {
-    ROOT = t.testdir(fixture)
+  test('sync', async () => {
+    ROOT = testdir(fixture)
     rimrafPosixSync(ROOT, { preserveRoot: false })
-    t.equal(fs.statSync(ROOT).isDirectory(), true, 'root still present')
-    t.same(fs.readdirSync(ROOT), [], 'entries all gone')
+    assert.equal(
+      fs.statSync(ROOT).isDirectory(),
+      true,
+      'root still present',
+    )
+    assert.deepEqual(fs.readdirSync(ROOT), [], 'entries all gone')
   })
-  t.end()
 })
 
-t.test(
+describe(
   'abort on signal',
-  { skip: typeof AbortController === 'undefined' },
-  t => {
-    t.test('sync', t => {
-      const d = t.testdir(fixture)
+  {
+    skip: typeof AbortController === 'undefined' && 'no AbortController',
+  },
+  () => {
+    test('sync', () => {
+      const d = testdir(fixture)
       const ac = new AbortController()
       const { signal } = ac
       ac.abort(new Error('aborted rimraf'))
-      t.throws(() => rimrafPosixSync(d, { signal }))
-      t.end()
+      assert.throws(() => rimrafPosixSync(d, { signal }), Error)
     })
-    t.test('sync abort in filter', t => {
-      const d = t.testdir(fixture)
+    test('sync abort in filter', () => {
+      const d = testdir(fixture)
       const ac = new AbortController()
       const { signal } = ac
       const opt = {
@@ -223,42 +260,38 @@ t.test(
           return true
         },
       }
-      t.throws(() => rimrafPosixSync(d, opt), { message: 'done' })
-      t.end()
+      assert.throws(() => rimrafPosixSync(d, opt), { message: 'done' })
     })
-    t.test('async', async t => {
-      const d = t.testdir(fixture)
+    test('async', async () => {
+      const d = testdir(fixture)
       const ac = new AbortController()
       const { signal } = ac
-      const p = t.rejects(() => rimrafPosix(d, { signal }))
+      const p = assert.rejects(rimrafPosix(d, { signal }), Error)
       ac.abort(new Error('aborted rimraf'))
       await p
     })
-    t.test('async preaborted', async t => {
-      const d = t.testdir(fixture)
+    test('async preaborted', async () => {
+      const d = testdir(fixture)
       const ac = new AbortController()
       ac.abort(new Error('aborted rimraf'))
       const { signal } = ac
-      await t.rejects(() => rimrafPosix(d, { signal }))
+      await assert.rejects(rimrafPosix(d, { signal }), Error)
     })
-    t.end()
   },
 )
 
-t.test('filter function', t => {
-  t.formatSnapshot = undefined
-
+describe('filter function', () => {
   for (const f of ['i', 'j']) {
-    t.test(`filter=${f}`, t => {
-      t.test('sync', t => {
-        const dir = t.testdir(fixture)
+    describe(`filter=${f}`, () => {
+      test('sync', () => {
+        const dir = testdir(fixture)
         const saw: string[] = []
         const filter = (p: string) => {
           saw.push(relative(process.cwd(), p).replace(/\\/g, '/'))
           return basename(p) !== f
         }
         rimrafPosixSync(dir, { filter })
-        t.matchSnapshot(
+        assert.snapshot(
           saw.sort((a, b) => a.localeCompare(b, 'en')),
           'paths seen',
         )
@@ -269,29 +302,28 @@ t.test('filter function', t => {
         if (f === 'j') {
           statSync(dir + '/c/f/i/j')
         } else {
-          t.throws(() => statSync(dir + '/c/f/i/j'))
+          assert.throws(() => statSync(dir + '/c/f/i/j'), Error)
         }
-        t.throws(() => statSync(dir + '/a'))
-        t.throws(() => statSync(dir + '/b'))
-        t.throws(() => statSync(dir + '/c/d'))
-        t.throws(() => statSync(dir + '/c/e'))
-        t.throws(() => statSync(dir + '/c/f/g'))
-        t.throws(() => statSync(dir + '/c/f/h'))
-        t.throws(() => statSync(dir + '/c/f/i/k'))
-        t.throws(() => statSync(dir + '/c/f/i/l'))
-        t.throws(() => statSync(dir + '/c/f/i/m'))
-        t.end()
+        assert.throws(() => statSync(dir + '/a'), Error)
+        assert.throws(() => statSync(dir + '/b'), Error)
+        assert.throws(() => statSync(dir + '/c/d'), Error)
+        assert.throws(() => statSync(dir + '/c/e'), Error)
+        assert.throws(() => statSync(dir + '/c/f/g'), Error)
+        assert.throws(() => statSync(dir + '/c/f/h'), Error)
+        assert.throws(() => statSync(dir + '/c/f/i/k'), Error)
+        assert.throws(() => statSync(dir + '/c/f/i/l'), Error)
+        assert.throws(() => statSync(dir + '/c/f/i/m'), Error)
       })
 
-      t.test('async', async t => {
-        const dir = t.testdir(fixture)
+      test('async', async () => {
+        const dir = testdir(fixture)
         const saw: string[] = []
         const filter = (p: string) => {
           saw.push(relative(process.cwd(), p).replace(/\\/g, '/'))
           return basename(p) !== f
         }
         await rimrafPosix(dir, { filter })
-        t.matchSnapshot(
+        assert.snapshot(
           saw.sort((a, b) => a.localeCompare(b, 'en')),
           'paths seen',
         )
@@ -302,21 +334,21 @@ t.test('filter function', t => {
         if (f === 'j') {
           statSync(dir + '/c/f/i/j')
         } else {
-          t.throws(() => statSync(dir + '/c/f/i/j'))
+          assert.throws(() => statSync(dir + '/c/f/i/j'), Error)
         }
-        t.throws(() => statSync(dir + '/a'))
-        t.throws(() => statSync(dir + '/b'))
-        t.throws(() => statSync(dir + '/c/d'))
-        t.throws(() => statSync(dir + '/c/e'))
-        t.throws(() => statSync(dir + '/c/f/g'))
-        t.throws(() => statSync(dir + '/c/f/h'))
-        t.throws(() => statSync(dir + '/c/f/i/k'))
-        t.throws(() => statSync(dir + '/c/f/i/l'))
-        t.throws(() => statSync(dir + '/c/f/i/m'))
+        assert.throws(() => statSync(dir + '/a'), Error)
+        assert.throws(() => statSync(dir + '/b'), Error)
+        assert.throws(() => statSync(dir + '/c/d'), Error)
+        assert.throws(() => statSync(dir + '/c/e'), Error)
+        assert.throws(() => statSync(dir + '/c/f/g'), Error)
+        assert.throws(() => statSync(dir + '/c/f/h'), Error)
+        assert.throws(() => statSync(dir + '/c/f/i/k'), Error)
+        assert.throws(() => statSync(dir + '/c/f/i/l'), Error)
+        assert.throws(() => statSync(dir + '/c/f/i/m'), Error)
       })
 
-      t.test('async filter', async t => {
-        const dir = t.testdir(fixture)
+      test('async filter', async () => {
+        const dir = testdir(fixture)
         const saw: string[] = []
         const filter = async (p: string) => {
           saw.push(relative(process.cwd(), p).replace(/\\/g, '/'))
@@ -324,7 +356,7 @@ t.test('filter function', t => {
           return basename(p) !== f
         }
         await rimrafPosix(dir, { filter })
-        t.matchSnapshot(
+        assert.snapshot(
           saw.sort((a, b) => a.localeCompare(b, 'en')),
           'paths seen',
         )
@@ -335,28 +367,25 @@ t.test('filter function', t => {
         if (f === 'j') {
           statSync(dir + '/c/f/i/j')
         } else {
-          t.throws(() => statSync(dir + '/c/f/i/j'))
+          assert.throws(() => statSync(dir + '/c/f/i/j'), Error)
         }
-        t.throws(() => statSync(dir + '/a'))
-        t.throws(() => statSync(dir + '/b'))
-        t.throws(() => statSync(dir + '/c/d'))
-        t.throws(() => statSync(dir + '/c/e'))
-        t.throws(() => statSync(dir + '/c/f/g'))
-        t.throws(() => statSync(dir + '/c/f/h'))
-        t.throws(() => statSync(dir + '/c/f/i/k'))
-        t.throws(() => statSync(dir + '/c/f/i/l'))
-        t.throws(() => statSync(dir + '/c/f/i/m'))
+        assert.throws(() => statSync(dir + '/a'), Error)
+        assert.throws(() => statSync(dir + '/b'), Error)
+        assert.throws(() => statSync(dir + '/c/d'), Error)
+        assert.throws(() => statSync(dir + '/c/e'), Error)
+        assert.throws(() => statSync(dir + '/c/f/g'), Error)
+        assert.throws(() => statSync(dir + '/c/f/h'), Error)
+        assert.throws(() => statSync(dir + '/c/f/i/k'), Error)
+        assert.throws(() => statSync(dir + '/c/f/i/l'), Error)
+        assert.throws(() => statSync(dir + '/c/f/i/m'), Error)
       })
-      t.end()
     })
   }
-  t.end()
 })
 
-t.test('do not follow symlinks', t => {
+describe('do not follow symlinks', () => {
   const fixture = {
     x: {
-      y: t.fixture('symlink', '../z'),
       z: '',
     },
     z: {
@@ -364,20 +393,23 @@ t.test('do not follow symlinks', t => {
       b: { c: '' },
     },
   }
-  t.test('sync', t => {
-    const d = t.testdir(fixture)
-    t.equal(rimrafPosixSync(d + '/x', {}), true)
-    statSync(d + '/z')
-    statSync(d + '/z/a')
-    statSync(d + '/z/b/c')
-    t.end()
-  })
-  t.test('async', async t => {
-    const d = t.testdir(fixture)
-    t.equal(await rimrafPosix(d + '/x', {}), true)
+  const makeDir = () => {
+    const d = testdir(fixture)
+    symlinkSync('../z', d + '/x/y')
+    return d
+  }
+  test('sync', () => {
+    const d = makeDir()
+    assert.equal(rimrafPosixSync(d + '/x', {}), true)
     statSync(d + '/z')
     statSync(d + '/z/a')
     statSync(d + '/z/b/c')
   })
-  t.end()
+  test('async', async () => {
+    const d = makeDir()
+    assert.equal(await rimrafPosix(d + '/x', {}), true)
+    statSync(d + '/z')
+    statSync(d + '/z/a')
+    statSync(d + '/z/b/c')
+  })
 })

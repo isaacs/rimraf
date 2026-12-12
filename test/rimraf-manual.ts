@@ -1,12 +1,13 @@
-import t from 'tap'
+import { assert, mockImport, stub, test } from 'ubqtest'
 import { rimrafPosix, rimrafPosixSync } from '../src/rimraf-posix.js'
 import { rimrafWindows, rimrafWindowsSync } from '../src/rimraf-windows.js'
 
 for (const platform of ['win32', 'posix']) {
-  t.test(platform, async t => {
-    t.intercept(process, 'platform', { value: platform })
-    const { rimrafManual, rimrafManualSync } = (await t.mockImport(
-      '../src/rimraf-manual.js',
+  test(platform, async () => {
+    stub(process, 'platform', platform as NodeJS.Platform)
+    const { rimrafManual, rimrafManualSync } = (await mockImport(
+      () => import('../src/rimraf-manual.js'),
+      [],
     )) as typeof import('../src/rimraf-manual.js')
 
     const [expectManual, expectManualSync] =
@@ -14,8 +15,8 @@ for (const platform of ['win32', 'posix']) {
         [rimrafWindows, rimrafWindowsSync]
       : [rimrafPosix, rimrafPosixSync]
 
-    t.equal(rimrafManual, expectManual, 'got expected implementation')
-    t.equal(
+    assert.equal(rimrafManual, expectManual, 'got expected implementation')
+    assert.equal(
       rimrafManualSync,
       expectManualSync,
       'got expected implementation',
