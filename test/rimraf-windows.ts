@@ -299,6 +299,35 @@ describe('throw unexpected readdir errors', () => {
   })
 })
 
+test('readdir ENOENT means the dir is already gone', async () => {
+  const enoent = () =>
+    Object.assign(new Error('no such dir'), { code: 'ENOENT' })
+  const { rimrafWindows, rimrafWindowsSync } = await mockImport(
+    () => import('../src/rimraf-windows.js'),
+    [
+      [
+        () => import('../src/fs.js'),
+        {
+          readdirSync: () => {
+            throw enoent()
+          },
+          promises: {
+            ...FS.promises,
+            readdir: async () => {
+              throw enoent()
+            },
+          },
+        } as unknown as typeof FS,
+      ],
+    ],
+  )
+  const path = testdir(fixture)
+  assert.equal(rimrafWindowsSync(path, {}), true)
+  assert.equal(await rimrafWindows(path, {}), true)
+  // the readdir is the mock, so nothing removed the dir
+  assert(statSync(path).isDirectory())
+})
+
 describe('handle EPERMs on unlink by trying to chmod 0o666', () => {
   const CHMODS: unknown[] = []
   let threwAsync = false

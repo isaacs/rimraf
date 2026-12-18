@@ -140,6 +140,35 @@ test('throw unexpected readdir errors', async () => {
   await assert.rejects(rimrafPosix(path, {}), { code: 'FOO' })
 })
 
+test('readdir ENOENT means the dir is already gone', async () => {
+  const enoent = () =>
+    Object.assign(new Error('no such dir'), { code: 'ENOENT' })
+  const { rimrafPosix, rimrafPosixSync } = await mockImport(
+    () => import('../src/rimraf-posix.js'),
+    [
+      [
+        () => import('../src/fs.js'),
+        {
+          readdirSync: () => {
+            throw enoent()
+          },
+          promises: {
+            ...fs.promises,
+            readdir: async () => {
+              throw enoent()
+            },
+          },
+        } as unknown as typeof fs,
+      ],
+    ],
+  )
+  const path = testdir(fixture)
+  assert.equal(rimrafPosixSync(path, {}), true)
+  assert.equal(await rimrafPosix(path, {}), true)
+  // the readdir is the mock, so nothing removed the dir
+  assert(statSync(path).isDirectory())
+})
+
 describe('ignore ENOENTs from unlink/rmdir', () => {
   let rimrafPosix: typeof import('../src/rimraf-posix.js').rimrafPosix
   let rimrafPosixSync: typeof import('../src/rimraf-posix.js').rimrafPosixSync

@@ -68,17 +68,14 @@ const rimrafMoveRemoveDir = async (
   if (!Array.isArray(entries)) {
     // this can only happen if lstat/readdir lied, or if the dir was
     // swapped out with a file at just the right moment.
-    /* c8 ignore start */
     if (entries) {
       if (errorCode(entries) === 'ENOENT') {
-        // ubq: not measured: only if the dir goes away after lstat
         return true
       }
       if (errorCode(entries) !== 'ENOTDIR') {
         throw entries
       }
     }
-    /* c8 ignore stop */
     if (opt.filter && !(await opt.filter(path, ent))) {
       return false
     }
@@ -155,17 +152,14 @@ const rimrafMoveRemoveDirSync = (
   if (!Array.isArray(entries)) {
     // this can only happen if lstat/readdir lied, or if the dir was
     // swapped out with a file at just the right moment.
-    /* c8 ignore start */
     if (entries) {
       if (errorCode(entries) === 'ENOENT') {
-        // ubq: not measured: only if the dir goes away after lstat
         return true
       }
       if (errorCode(entries) !== 'ENOTDIR') {
         throw entries
       }
     }
-    /* c8 ignore stop */
     if (opt.filter && !opt.filter(path, ent)) {
       return false
     }
