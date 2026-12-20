@@ -51,7 +51,6 @@
   "devDependencies": {
     "@types/node": "^26.6.6",
     "oxlint": "^1.91.0",
-    "oxlint-tsgolint": "^7.0.2005",
     "prettier": "^3.9.10",
     "tshy": "^4.1.4",
     "typedoc": "^0.28.20",

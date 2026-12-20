@@ -28,7 +28,8 @@ const isDir = (path: string) =>
   )
 
 const win32DefaultTmp = async (path: string) => {
-  const { root } = parse(path)
+  // a relative path has no root, so resolve it first
+  const { root } = parse(resolve(path))
   const tmp = tmpdir()
   const { root: tmpRoot } = parse(tmp)
   if (root.toLowerCase() === tmpRoot.toLowerCase()) {
@@ -44,7 +45,8 @@ const win32DefaultTmp = async (path: string) => {
 }
 
 const win32DefaultTmpSync = (path: string) => {
-  const { root } = parse(path)
+  // a relative path has no root, so resolve it first
+  const { root } = parse(resolve(path))
   const tmp = tmpdir()
   const { root: tmpRoot } = parse(tmp)
   if (root.toLowerCase() === tmpRoot.toLowerCase()) {
