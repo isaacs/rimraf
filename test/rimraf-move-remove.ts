@@ -382,6 +382,21 @@ test('refuse to delete the root dir', async () => {
   await assert.rejects(() => rimrafMoveRemove(d, { tmp: d }), {
     message: 'cannot delete temp directory used for deletion',
   })
+
+  // the same folder, with one of the two paths relative
+  const rel = relative(process.cwd(), d)
+  for (const [path, tmp] of [
+    [rel, d],
+    [d, rel],
+  ] as const) {
+    assert.throws(() => rimrafMoveRemoveSync(path, { tmp }), {
+      message: 'cannot delete temp directory used for deletion',
+    })
+    await assert.rejects(() => rimrafMoveRemove(path, { tmp }), {
+      message: 'cannot delete temp directory used for deletion',
+    })
+    assert.equal(statSync(d).isDirectory(), true)
+  }
 })
 
 describe('handle EPERMs on unlink by trying to chmod 0o666', () => {

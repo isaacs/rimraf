@@ -60,7 +60,7 @@ const rimrafMoveRemoveDir = async (
       ent,
     )
   }
-  if (path === opt.tmp && parse(path).root !== path) {
+  if (resolve(path) === resolve(opt.tmp) && parse(path).root !== path) {
     throw new Error('cannot delete temp directory used for deletion')
   }
 
@@ -144,7 +144,7 @@ const rimrafMoveRemoveDirSync = (
   }
   const tmp: string = opt.tmp
 
-  if (path === opt.tmp && parse(path).root !== path) {
+  if (resolve(path) === resolve(opt.tmp) && parse(path).root !== path) {
     throw new Error('cannot delete temp directory used for deletion')
   }
 
