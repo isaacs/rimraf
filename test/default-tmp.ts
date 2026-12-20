@@ -71,4 +71,12 @@ describe('windows', () => {
       assert.equal(await defaultTmp(path), tmp, 'async')
     })
   }
+
+  test('relative path uses the root of its resolved path', async () => {
+    const abs = win32.resolve('some\\path')
+    const tmp = defaultTmpSync(abs)
+    assert.notEqual(tmp, '')
+    assert.equal(defaultTmpSync('some\\path'), tmp, 'sync')
+    assert.equal(await defaultTmp('some\\path'), tmp, 'async')
+  })
 })

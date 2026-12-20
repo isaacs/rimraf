@@ -17,6 +17,10 @@ import {
 
 const fixture = { a: { b: { c: { d: { e: '' } } } } }
 
+// Windows does not let a process remove its working directory.
+const isWindows = process.platform === 'win32'
+const cwdBusy = { code: /^(EBUSY|EPERM)$/ }
+
 // make the fixture, and work in it until the test ends
 const chdirFixture = () => {
   const cwd = process.cwd()
@@ -43,8 +47,13 @@ for (const [name, impl] of Object.entries({
     assert.throws(() => statSync('a'), { code: 'ENOENT' })
     await assert.rejects(impl(''), { code: 'ENOENT' })
     assert.equal(statSync(dir).isDirectory(), true)
-    await impl('.')
-    assert.throws(() => statSync(dir), { code: 'ENOENT' })
+    if (isWindows) {
+      await assert.rejects(impl('.'), cwdBusy)
+      assert.equal(statSync(dir).isDirectory(), true)
+    } else {
+      await impl('.')
+      assert.throws(() => statSync(dir), { code: 'ENOENT' })
+    }
   })
 }
 
@@ -65,7 +74,12 @@ for (const [name, impl] of Object.entries({
     assert.throws(() => statSync('a'), { code: 'ENOENT' })
     assert.throws(() => impl(''), { code: 'ENOENT' })
     assert.equal(statSync(dir).isDirectory(), true)
-    impl('.')
-    assert.throws(() => statSync(dir), { code: 'ENOENT' })
+    if (isWindows) {
+      assert.throws(() => impl('.'), cwdBusy)
+      assert.equal(statSync(dir).isDirectory(), true)
+    } else {
+      impl('.')
+      assert.throws(() => statSync(dir), { code: 'ENOENT' })
+    }
   })
 }
