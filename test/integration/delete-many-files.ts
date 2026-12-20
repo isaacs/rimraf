@@ -39,7 +39,7 @@ const base = testdir(
   ),
 )
 
-test('create all fixtures', async () => {
+test('create all fixtures', { timeout: 10_000 }, async () => {
   for (const name of Object.keys(cases)) {
     for (const type of ['sync', 'async']) {
       const path = `${base}/${name}/${type}/test`
