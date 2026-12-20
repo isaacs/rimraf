@@ -1,10 +1,10 @@
-import t from 'tap'
+import { assert, test, testdir } from 'ubqtest'
 import {
   readdirOrError,
   readdirOrErrorSync,
 } from '../src/readdir-or-error.js'
 
-const path = t.testdir({
+const path = testdir({
   file: 'file',
   empty: {},
   full: {
@@ -22,7 +22,7 @@ const cases: [string, string[] | { code: string }][] = [
 ]
 
 for (const [c, expect] of cases) {
-  t.test(c, async t => {
+  test(c, async () => {
     const p = `${path}/${c}`
     const resAsync = await readdirOrError(p)
     const resSync = readdirOrErrorSync(p)
@@ -33,19 +33,19 @@ for (const [c, expect] of cases) {
       if (!Array.isArray(resSync)) {
         throw new Error('expected array sync result')
       }
-      t.same(
+      assert.deepEqual(
         resAsync.map(e => e.name).sort(),
         expect.sort(),
         'got async result',
       )
-      t.same(
+      assert.deepEqual(
         resSync.map(e => e.name).sort(),
         expect.sort(),
         'got sync result',
       )
     } else {
-      t.match(resAsync, expect, 'got async result')
-      t.match(resSync, expect, 'got sync result')
+      assert.match<unknown>(resAsync, expect, 'got async result')
+      assert.match<unknown>(resSync, expect, 'got sync result')
     }
   })
 }

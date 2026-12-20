@@ -34,7 +34,6 @@ const rimrafWindowsDirMoveRemoveFallback = async (
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   { filter, ...opt }: RimrafAsyncOptions,
 ): Promise<boolean> => {
-  /* c8 ignore next */
   opt?.signal?.throwIfAborted()
   try {
     await rimrafWindowsDirRetry(path, opt)
@@ -105,7 +104,6 @@ const rimrafWindowsDir = async (
   if (!Array.isArray(entries)) {
     // this can only happen if lstat/readdir lied, or if the dir was
     // swapped out with a file at just the right moment.
-    /* c8 ignore start */
     if (entries) {
       if (errorCode(entries) === 'ENOENT') {
         return true
@@ -114,7 +112,6 @@ const rimrafWindowsDir = async (
         throw entries
       }
     }
-    /* c8 ignore stop */
     if (opt.filter && !(await opt.filter(path, ent))) {
       return false
     }
@@ -159,7 +156,6 @@ const rimrafWindowsDirSync = (
   if (!Array.isArray(entries)) {
     // this can only happen if lstat/readdir lied, or if the dir was
     // swapped out with a file at just the right moment.
-    /* c8 ignore start */
     if (entries) {
       if (errorCode(entries) === 'ENOENT') {
         return true
@@ -168,7 +164,6 @@ const rimrafWindowsDirSync = (
         throw entries
       }
     }
-    /* c8 ignore stop */
     if (opt.filter && !opt.filter(path, ent)) {
       return false
     }

@@ -44,7 +44,6 @@ const rimrafPosixDir = async (
   if (!Array.isArray(entries)) {
     // this can only happen if lstat/readdir lied, or if the dir was
     // swapped out with a file at just the right moment.
-    /* c8 ignore start */
     if (entries) {
       if (errorCode(entries) === 'ENOENT') {
         return true
@@ -53,7 +52,6 @@ const rimrafPosixDir = async (
         throw entries
       }
     }
-    /* c8 ignore stop */
     if (opt.filter && !(await opt.filter(path, ent))) {
       return false
     }
@@ -98,7 +96,6 @@ const rimrafPosixDirSync = (
   if (!Array.isArray(entries)) {
     // this can only happen if lstat/readdir lied, or if the dir was
     // swapped out with a file at just the right moment.
-    /* c8 ignore start */
     if (entries) {
       if (errorCode(entries) === 'ENOENT') {
         return true
@@ -107,7 +104,6 @@ const rimrafPosixDirSync = (
         throw entries
       }
     }
-    /* c8 ignore stop */
     if (opt.filter && !opt.filter(path, ent)) {
       return false
     }

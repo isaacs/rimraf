@@ -1,6 +1,6 @@
 // this isn't for coverage.  it's basically a smoke test, to ensure that
 // we can delete a lot of files on CI in multiple platforms and node versions.
-import t from 'tap'
+import { assert, describe, test, testdir } from 'ubqtest'
 import { statSync, mkdirSync, readdirSync } from '../../src/fs.js'
 import { writeFileSync } from 'fs'
 import { resolve, dirname } from 'path'
@@ -27,7 +27,7 @@ const create = (path: string, depth = 0) => {
   return path
 }
 
-const base = t.testdir(
+const base = testdir(
   Object.fromEntries(
     Object.entries(cases).map(([name]) => [
       name,
@@ -39,12 +39,12 @@ const base = t.testdir(
   ),
 )
 
-t.test('create all fixtures', async t => {
+test('create all fixtures', async () => {
   for (const name of Object.keys(cases)) {
     for (const type of ['sync', 'async']) {
       const path = `${base}/${name}/${type}/test`
       create(path)
-      t.equal(
+      assert.equal(
         statSync(path).isDirectory(),
         true,
         `${name}/${type} created`,
@@ -54,34 +54,38 @@ t.test('create all fixtures', async t => {
   await setTimeout(3000)
 })
 
-t.test('delete all fixtures', t => {
+describe('delete all fixtures', () => {
   for (const [name, rimraf] of Object.entries(cases)) {
-    t.test(name, t => {
-      t.test('async', async t => {
+    describe(name, () => {
+      test('async', async () => {
         const path = `${base}/${name}/async/test`
         await rimraf(path, {})
-        t.throws(() => statSync(path), { code: 'ENOENT' }, 'fully removed')
-        t.same(
+        assert.throws(
+          () => statSync(path),
+          { code: 'ENOENT' },
+          'fully removed',
+        )
+        assert.deepEqual(
           readdirSync(dirname(path)),
           [],
           'no temp entries left behind',
         )
       })
 
-      t.test('sync', t => {
+      test('sync', () => {
         const path = `${base}/${name}/sync/test`
         rimraf.sync(path, {})
-        t.throws(() => statSync(path), { code: 'ENOENT' }, 'fully removed')
-        t.same(
+        assert.throws(
+          () => statSync(path),
+          { code: 'ENOENT' },
+          'fully removed',
+        )
+        assert.deepEqual(
           readdirSync(dirname(path)),
           [],
           'no temp entries left behind',
         )
-        t.end()
       })
-
-      t.end()
     })
   }
-  t.end()
 })

@@ -1,4 +1,4 @@
-import t from 'tap'
+import { assert, mockImport, stub, test } from 'ubqtest'
 
 for (const [platform, version, expect] of [
   ['darwin', 'v14.14.0', true],
@@ -6,22 +6,23 @@ for (const [platform, version, expect] of [
   ['win32', 'v14.14.0', false],
   ['win32', 'v14.13.9', false],
 ] as const) {
-  t.test(platform, async t => {
-    t.intercept(process, 'platform', { value: platform })
-    t.intercept(process, 'version', { value: version })
-    const { useNative, useNativeSync } = (await t.mockImport(
-      '../src/use-native.js',
+  test(`${platform} ${version}`, async () => {
+    stub(process, 'platform', platform)
+    stub(process, 'version', version)
+    const { useNative, useNativeSync } = (await mockImport(
+      () => import('../src/use-native.js'),
+      [],
     )) as typeof import('../src/use-native.js')
     if (expect) {
       // always need manual if a signal is passed in
       const { signal } = new AbortController()
-      t.equal(useNative({ signal }), false)
-      t.equal(useNativeSync({ signal }), false)
+      assert.equal(useNative({ signal }), false)
+      assert.equal(useNativeSync({ signal }), false)
       // always need manual if a filter is provided
-      t.equal(useNative({ filter: () => true }), false)
-      t.equal(useNativeSync({ filter: () => true }), false)
+      assert.equal(useNative({ filter: () => true }), false)
+      assert.equal(useNativeSync({ filter: () => true }), false)
     }
-    t.equal(useNative(), expect)
-    t.equal(useNativeSync(), expect)
+    assert.equal(useNative(), expect)
+    assert.equal(useNativeSync(), expect)
   })
 }

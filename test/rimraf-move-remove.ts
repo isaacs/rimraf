@@ -1,7 +1,15 @@
-import t from 'tap'
+import {
+  afterEach,
+  assert,
+  beforeAll,
+  describe,
+  mockImport,
+  test,
+  testdir,
+} from 'ubqtest'
 import type { Dirent, Mode, Stats } from 'fs'
-import { statSync } from 'fs'
-import * as PATH from 'path'
+import { statSync, symlinkSync } from 'fs'
+import type * as PATH from 'path'
 import { basename, parse, relative } from 'path'
 import * as FS from '../src/fs.js'
 import {
@@ -9,7 +17,7 @@ import {
   rimrafMoveRemoveSync,
 } from '../src/rimraf-move-remove.js'
 
-t.formatSnapshot = (calls: string[][]) =>
+const formatSnapshot = (calls: unknown[][]) =>
   calls.map(args =>
     args.map(arg =>
       String(arg)
@@ -42,7 +50,7 @@ const fixture = {
   },
 }
 
-t.test('actually delete some stuff', async t => {
+describe('actually delete some stuff', () => {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   type MockFs = (...args: any[]) => Promise<any>
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -77,504 +85,633 @@ t.test('actually delete some stuff', async t => {
   fsMock.promises.unlink = async (path: string) => unlinkLater(path)
 
   // but actually do wait to clean them up, though
-  t.teardown(() => Promise.all(danglers))
+  afterEach(() => Promise.all(danglers))
 
-  const { rimrafPosix, rimrafPosixSync } = (await t.mockImport(
-    '../src/rimraf-posix.js',
-    { '../src/fs.js': fsMock },
-  )) as typeof import('../src/rimraf-posix.js')
-
-  const { rimrafMoveRemove, rimrafMoveRemoveSync } = (await t.mockImport(
-    '../src/rimraf-move-remove.js',
-    { '../src/fs.js': fsMock },
-  )) as typeof import('../src/rimraf-move-remove.js')
-
-  t.test('posix does not work here', t => {
-    t.test('sync', t => {
-      const path = t.testdir(fixture)
-      t.throws(() => rimrafPosixSync(path, {}))
-      t.end()
-    })
-    t.test('async', t => {
-      const path = t.testdir(fixture)
-      t.rejects(() => rimrafPosix(path, {}))
-      t.end()
-    })
-    t.end()
+  let rimrafPosix: typeof import('../src/rimraf-posix.js').rimrafPosix
+  let rimrafPosixSync: typeof import('../src/rimraf-posix.js').rimrafPosixSync
+  let rimrafMoveRemove: typeof import('../src/rimraf-move-remove.js').rimrafMoveRemove
+  let rimrafMoveRemoveSync: typeof import('../src/rimraf-move-remove.js').rimrafMoveRemoveSync
+  beforeAll(async () => {
+    ;({ rimrafPosix, rimrafPosixSync } = await mockImport(
+      () => import('../src/rimraf-posix.js'),
+      [[() => import('../src/fs.js'), fsMock as unknown as typeof FS]],
+    ))
+    ;({ rimrafMoveRemove, rimrafMoveRemoveSync } = await mockImport(
+      () => import('../src/rimraf-move-remove.js'),
+      [[() => import('../src/fs.js'), fsMock as unknown as typeof FS]],
+    ))
   })
 
-  t.test('sync', t => {
-    const path = t.testdir(fixture)
+  describe('posix does not work here', () => {
+    test('sync', () => {
+      const path = testdir(fixture)
+      assert.throws(() => rimrafPosixSync(path, {}), Error)
+    })
+    test('async', async () => {
+      const path = testdir(fixture)
+      await assert.rejects(() => rimrafPosix(path, {}), Error)
+    })
+  })
+
+  test('sync', () => {
+    const path = testdir(fixture)
     rimrafMoveRemoveSync(path, {})
-    t.throws(() => statSync(path), { code: 'ENOENT' }, 'deleted')
-    t.doesNotThrow(
-      () => rimrafMoveRemoveSync(path, {}),
+    assert.throws(() => statSync(path), { code: 'ENOENT' }, 'deleted')
+    assert.equal(
+      rimrafMoveRemoveSync(path, {}),
+      true,
       'deleting a second time is OK',
     )
-    t.end()
   })
 
-  t.test('async', async t => {
-    const path = t.testdir(fixture)
+  test('async', async () => {
+    const path = testdir(fixture)
     await rimrafMoveRemove(path, {})
-    t.throws(() => statSync(path), { code: 'ENOENT' }, 'deleted')
-    t.resolves(rimrafMoveRemove(path, {}), 'deleting a second time is OK')
+    assert.throws(() => statSync(path), { code: 'ENOENT' }, 'deleted')
+    assert.equal(
+      await rimrafMoveRemove(path, {}),
+      true,
+      'deleting a second time is OK',
+    )
   })
-  t.end()
 })
 
-t.test('throw unlink errors', async t => {
-  const fs = await import('../src/fs.js')
-  // only throw once here, or else it messes with tap's fixture cleanup
-  // that's probably a bug in t.mock?
+describe('throw unlink errors', () => {
+  const fs = FS
   let threwAsync = false
   let threwSync = false
-  const { rimrafMoveRemove, rimrafMoveRemoveSync } = (await t.mockImport(
-    '../src/rimraf-move-remove.js',
-    {
-      '../src/fs.js': t.createMock(fs, {
-        unlinkSync: (path: string) => {
-          if (threwSync) {
-            return fs.unlinkSync(path)
-          }
-          threwSync = true
-          throw Object.assign(new Error('cannot unlink'), { code: 'FOO' })
-        },
-        promises: {
-          unlink: async (path: string) => {
-            if (threwAsync) {
-              return fs.promises.unlink(path)
-            }
-            threwAsync = true
-            throw Object.assign(new Error('cannot unlink'), {
-              code: 'FOO',
-            })
-          },
-        },
-      }),
-    },
-  )) as typeof import('../src/rimraf-move-remove.js')
+  let rimrafMoveRemove: typeof import('../src/rimraf-move-remove.js').rimrafMoveRemove
+  let rimrafMoveRemoveSync: typeof import('../src/rimraf-move-remove.js').rimrafMoveRemoveSync
+  beforeAll(async () => {
+    ;({ rimrafMoveRemove, rimrafMoveRemoveSync } = await mockImport(
+      () => import('../src/rimraf-move-remove.js'),
+      [
+        [
+          () => import('../src/fs.js'),
+          {
+            unlinkSync: (path: string) => {
+              if (threwSync) {
+                return fs.unlinkSync(path)
+              }
+              threwSync = true
+              throw Object.assign(new Error('cannot unlink'), {
+                code: 'FOO',
+              })
+            },
+            promises: {
+              ...fs.promises,
+              unlink: async (path: string) => {
+                if (threwAsync) {
+                  return fs.promises.unlink(path)
+                }
+                threwAsync = true
+                throw Object.assign(new Error('cannot unlink'), {
+                  code: 'FOO',
+                })
+              },
+            },
+          } as unknown as typeof FS,
+        ],
+      ],
+    ))
+  })
   // nest to clean up the mess
-  t.test('sync', t => {
-    const path = t.testdir({ test: fixture }) + '/test'
-    t.throws(() => rimrafMoveRemoveSync(path, {}), { code: 'FOO' })
-    t.end()
+  test('sync', () => {
+    const path = testdir({ test: fixture }) + '/test'
+    assert.throws(() => rimrafMoveRemoveSync(path, {}), { code: 'FOO' })
   })
-  t.test('async', t => {
-    const path = t.testdir({ test: fixture }) + '/test'
-    t.rejects(rimrafMoveRemove(path, {}), { code: 'FOO' })
-    t.end()
+  test('async', async () => {
+    const path = testdir({ test: fixture }) + '/test'
+    await assert.rejects(rimrafMoveRemove(path, {}), { code: 'FOO' })
   })
-  t.end()
 })
 
-t.test('ignore ENOENT unlink errors', async t => {
-  const fs = await import('../src/fs.js')
+describe('ignore ENOENT unlink errors', () => {
+  const fs = FS
   const threwAsync = false
   let threwSync = false
-  const { rimrafMoveRemove, rimrafMoveRemoveSync } = (await t.mockImport(
-    '../src/rimraf-move-remove.js',
-    {
-      '../src/fs.js': t.createMock(fs, {
-        unlinkSync: (path: string) => {
-          fs.unlinkSync(path)
-          if (threwSync) {
-            return
-          }
-          threwSync = true
-          fs.unlinkSync(path)
-        },
-        promises: {
-          unlink: async (path: string) => {
-            fs.unlinkSync(path)
-            if (threwAsync) {
-              return
-            }
-            threwSync = true
-            fs.unlinkSync(path)
-          },
-        },
-      }),
-    },
-  )) as typeof import('../src/rimraf-move-remove.js')
+  let rimrafMoveRemove: typeof import('../src/rimraf-move-remove.js').rimrafMoveRemove
+  let rimrafMoveRemoveSync: typeof import('../src/rimraf-move-remove.js').rimrafMoveRemoveSync
+  beforeAll(async () => {
+    ;({ rimrafMoveRemove, rimrafMoveRemoveSync } = await mockImport(
+      () => import('../src/rimraf-move-remove.js'),
+      [
+        [
+          () => import('../src/fs.js'),
+          {
+            unlinkSync: (path: string) => {
+              fs.unlinkSync(path)
+              if (threwSync) {
+                return
+              }
+              threwSync = true
+              fs.unlinkSync(path)
+            },
+            promises: {
+              ...fs.promises,
+              unlink: async (path: string) => {
+                fs.unlinkSync(path)
+                if (threwAsync) {
+                  return
+                }
+                threwSync = true
+                fs.unlinkSync(path)
+              },
+            },
+          } as unknown as typeof FS,
+        ],
+      ],
+    ))
+  })
   // nest to clean up the mess
-  t.test('sync', t => {
-    const path = t.testdir({ test: fixture }) + '/test'
-    t.doesNotThrow(
-      () => void rimrafMoveRemoveSync(path, {}),
+  test('sync', () => {
+    const path = testdir({ test: fixture }) + '/test'
+    assert.equal(
+      rimrafMoveRemoveSync(path, {}),
+      true,
       'enoent no problems',
     )
-    t.end()
   })
-  t.test('async', t => {
-    const path = t.testdir({ test: fixture }) + '/test'
-    t.resolves(() => rimrafMoveRemove(path, {}), 'enoent no problems')
-    t.end()
+  test('async', async () => {
+    const path = testdir({ test: fixture }) + '/test'
+    assert.equal(
+      await rimrafMoveRemove(path, {}),
+      true,
+      'enoent no problems',
+    )
   })
-  t.end()
 })
 
-t.test('throw rmdir errors', async t => {
-  const fs = await import('../src/fs.js')
-  const { rimrafMoveRemove, rimrafMoveRemoveSync } = (await t.mockImport(
-    '../src/rimraf-move-remove.js',
-    {
-      '../src/fs.js': t.createMock(fs, {
-        rmdirSync: () => {
-          throw Object.assign(new Error('cannot rmdir'), { code: 'FOO' })
-        },
-        promises: {
-          rmdir: async () => {
-            throw Object.assign(new Error('cannot rmdir'), { code: 'FOO' })
-          },
-        },
-      }),
-    },
-  )) as typeof import('../src/rimraf-move-remove.js')
-  t.test('sync', t => {
-    // nest it so that we clean up the mess
-    const path = t.testdir({ test: fixture }) + '/test'
-    t.throws(() => rimrafMoveRemoveSync(path, {}), { code: 'FOO' })
-    t.end()
-  })
-  t.test('async', t => {
-    // nest it so that we clean up the mess
-    const path = t.testdir({ test: fixture }) + '/test'
-    t.rejects(rimrafMoveRemove(path, {}), { code: 'FOO' })
-    t.end()
-  })
-  t.end()
-})
-
-t.test('throw unexpected readdir errors', async t => {
-  const fs = await import('../src/fs.js')
-  const { rimrafMoveRemove, rimrafMoveRemoveSync } = (await t.mockImport(
-    '../src/rimraf-move-remove.js',
-    {
-      '../src/readdir-or-error.js': (await t.mockImport(
-        '../src/readdir-or-error.js',
-        {
-          '../src/fs.js': t.createMock(fs, {
-            readdirSync: () => {
-              throw Object.assign(new Error('cannot readdir'), {
+describe('throw rmdir errors', () => {
+  const fs = FS
+  let rimrafMoveRemove: typeof import('../src/rimraf-move-remove.js').rimrafMoveRemove
+  let rimrafMoveRemoveSync: typeof import('../src/rimraf-move-remove.js').rimrafMoveRemoveSync
+  beforeAll(async () => {
+    ;({ rimrafMoveRemove, rimrafMoveRemoveSync } = await mockImport(
+      () => import('../src/rimraf-move-remove.js'),
+      [
+        [
+          () => import('../src/fs.js'),
+          {
+            rmdirSync: () => {
+              throw Object.assign(new Error('cannot rmdir'), {
                 code: 'FOO',
               })
             },
             promises: {
-              readdir: async () => {
-                throw Object.assign(new Error('cannot readdir'), {
+              ...fs.promises,
+              rmdir: async () => {
+                throw Object.assign(new Error('cannot rmdir'), {
                   code: 'FOO',
                 })
               },
             },
-          }),
-        },
-      )) as typeof import('../src/readdir-or-error.js'),
-    },
-  )) as typeof import('../src/rimraf-move-remove.js')
-  t.test('sync', t => {
-    // nest to clean up the mess
-    const path = t.testdir({ test: fixture }) + '/test'
-    t.throws(() => rimrafMoveRemoveSync(path, {}), { code: 'FOO' })
-    t.end()
+          } as unknown as typeof FS,
+        ],
+      ],
+    ))
   })
-  t.test('async', t => {
-    // nest to clean up the mess
-    const path = t.testdir({ test: fixture }) + '/test'
-    t.rejects(rimrafMoveRemove(path, {}), { code: 'FOO' })
-    t.end()
+  test('sync', () => {
+    // nest it so that we clean up the mess
+    const path = testdir({ test: fixture }) + '/test'
+    assert.throws(() => rimrafMoveRemoveSync(path, {}), { code: 'FOO' })
   })
-  t.end()
+  test('async', async () => {
+    // nest it so that we clean up the mess
+    const path = testdir({ test: fixture }) + '/test'
+    await assert.rejects(rimrafMoveRemove(path, {}), { code: 'FOO' })
+  })
 })
 
-t.test('refuse to delete the root dir', async t => {
-  const path = await import('path')
-  const { rimrafMoveRemove, rimrafMoveRemoveSync } = (await t.mockImport(
-    '../src/rimraf-move-remove.js',
-    {
-      path: t.createMock(path, {
-        dirname: (path: string) => path,
-      }),
-    },
-  )) as typeof import('../src/rimraf-move-remove.js')
+describe('throw unexpected readdir errors', () => {
+  const fs = FS
+  let rimrafMoveRemove: typeof import('../src/rimraf-move-remove.js').rimrafMoveRemove
+  let rimrafMoveRemoveSync: typeof import('../src/rimraf-move-remove.js').rimrafMoveRemoveSync
+  beforeAll(async () => {
+    ;({ rimrafMoveRemove, rimrafMoveRemoveSync } = await mockImport(
+      () => import('../src/rimraf-move-remove.js'),
+      [
+        [
+          () => import('../src/readdir-or-error.js'),
+          (await mockImport(
+            () => import('../src/readdir-or-error.js'),
+            [
+              [
+                () => import('../src/fs.js'),
+                {
+                  readdirSync: () => {
+                    throw Object.assign(new Error('cannot readdir'), {
+                      code: 'FOO',
+                    })
+                  },
+                  promises: {
+                    ...fs.promises,
+                    readdir: async () => {
+                      throw Object.assign(new Error('cannot readdir'), {
+                        code: 'FOO',
+                      })
+                    },
+                  },
+                } as unknown as typeof FS,
+              ],
+            ],
+          )) as typeof import('../src/readdir-or-error.js'),
+        ],
+      ],
+    ))
+  })
+  test('sync', () => {
+    // nest to clean up the mess
+    const path = testdir({ test: fixture }) + '/test'
+    assert.throws(() => rimrafMoveRemoveSync(path, {}), { code: 'FOO' })
+  })
+  test('async', async () => {
+    // nest to clean up the mess
+    const path = testdir({ test: fixture }) + '/test'
+    await assert.rejects(rimrafMoveRemove(path, {}), { code: 'FOO' })
+  })
+})
 
-  const d = t.testdir({})
+test('readdir ENOENT means the dir is already gone', async () => {
+  const enoent = () =>
+    Object.assign(new Error('no such dir'), { code: 'ENOENT' })
+  const { rimrafMoveRemove, rimrafMoveRemoveSync } = await mockImport(
+    () => import('../src/rimraf-move-remove.js'),
+    [
+      [
+        () => import('../src/fs.js'),
+        {
+          readdirSync: () => {
+            throw enoent()
+          },
+          promises: {
+            ...FS.promises,
+            readdir: async () => {
+              throw enoent()
+            },
+          },
+        } as unknown as typeof FS,
+      ],
+    ],
+  )
+  const path = testdir(fixture)
+  assert.equal(rimrafMoveRemoveSync(path, {}), true)
+  assert.equal(await rimrafMoveRemove(path, {}), true)
+  // the readdir is the mock, so nothing removed the dir
+  assert(statSync(path).isDirectory())
+})
+
+test('refuse to delete the root dir', async () => {
+  const path = await import('path')
+  const { rimrafMoveRemove, rimrafMoveRemoveSync } = await mockImport(
+    () => import('../src/rimraf-move-remove.js'),
+    [
+      [
+        () => import('path'),
+        { dirname: (p: string) => p } as unknown as typeof path,
+      ],
+    ],
+  )
+
+  const d = testdir({})
 
   // not brave enough to pass the actual c:\\ here...
-  t.throws(() => rimrafMoveRemoveSync(d, { tmp: d }), {
+  assert.throws(() => rimrafMoveRemoveSync(d, { tmp: d }), {
     message: 'cannot delete temp directory used for deletion',
   })
-  t.rejects(() => rimrafMoveRemove(d, { tmp: d }), {
+  await assert.rejects(() => rimrafMoveRemove(d, { tmp: d }), {
     message: 'cannot delete temp directory used for deletion',
   })
 })
 
-t.test('handle EPERMs on unlink by trying to chmod 0o666', async t => {
-  const fs = await import('../src/fs.js')
+describe('handle EPERMs on unlink by trying to chmod 0o666', () => {
+  const fs = FS
   const CHMODS: unknown[] = []
   let threwAsync = false
   let threwSync = false
-  const { rimrafMoveRemove, rimrafMoveRemoveSync } = (await t.mockImport(
-    '../src/rimraf-move-remove.js',
-    {
-      '../src/fix-eperm.js': (await t.mockImport('../src/fix-eperm.js', {
-        '../src/fs.js': t.createMock(fs, {
-          chmodSync: (path: string, mode: Mode) => {
-            CHMODS.push(['chmodSync', path, mode])
-            return fs.chmodSync(path, mode)
-          },
-          promises: {
-            chmod: async (path: string, mode: Mode) => {
-              CHMODS.push(['chmod', path, mode])
-              return fs.promises.chmod(path, mode)
-            },
-          },
-        }),
-      })) as typeof import('../src/fix-eperm.js'),
-      '../src/fs.js': t.createMock(fs, {
-        unlinkSync: (path: string) => {
-          if (threwSync) {
-            return fs.unlinkSync(path)
-          }
-          threwSync = true
-          throw Object.assign(new Error('cannot unlink'), {
-            code: 'EPERM',
-          })
-        },
-        promises: {
-          unlink: async (path: string) => {
-            if (threwAsync) {
-              return fs.promises.unlink(path)
-            }
-            threwAsync = true
-            throw Object.assign(new Error('cannot unlink'), {
-              code: 'EPERM',
-            })
-          },
-        },
-      }),
-    },
-  )) as typeof import('../src/rimraf-move-remove.js')
-
-  t.afterEach(() => (CHMODS.length = 0))
-
-  t.test('sync', t => {
-    // nest it so that we clean up the mess
-    const path = t.testdir({ test: fixture }) + '/test'
-    rimrafMoveRemoveSync(path, {})
-    t.matchSnapshot(CHMODS)
-    t.end()
-  })
-  t.test('async', async t => {
-    // nest it so that we clean up the mess
-    const path = t.testdir({ test: fixture }) + '/test'
-    await rimrafMoveRemove(path, {})
-    t.matchSnapshot(CHMODS)
-    t.end()
-  })
-  t.end()
-})
-
-t.test('handle EPERMs, chmod returns ENOENT', async t => {
-  const fs = await import('../src/fs.js')
-  const CHMODS: unknown[] = []
-  let threwAsync = false
-  let threwSync = false
-  const { rimrafMoveRemove, rimrafMoveRemoveSync } = (await t.mockImport(
-    '../src/rimraf-move-remove.js',
-    {
-      '../src/fix-eperm.js': (await t.mockImport('../src/fix-eperm.js', {
-        '../src/fs.js': t.createMock(fs, {
-          chmodSync: (path: string, mode: Mode) => {
-            CHMODS.push(['chmodSync', path, mode])
-            try {
-              fs.unlinkSync(path)
-            } catch {}
-            return fs.chmodSync(path, mode)
-          },
-          promises: {
-            chmod: async (path: string, mode: Mode) => {
-              CHMODS.push(['chmod', path, mode])
-              try {
-                fs.unlinkSync(path)
-              } catch {}
-              return fs.promises.chmod(path, mode)
-            },
-          },
-        }),
-      })) as typeof import('../src/fix-eperm.js'),
-      '../src/fs.js': t.createMock(fs, {
-        unlinkSync: (path: string) => {
-          if (threwSync) {
-            return fs.unlinkSync(path)
-          }
-          threwSync = true
-          throw Object.assign(new Error('cannot unlink'), {
-            code: 'EPERM',
-          })
-        },
-        promises: {
-          unlink: async (path: string) => {
-            if (threwAsync) {
-              return fs.promises.unlink(path)
-            }
-            threwAsync = true
-            throw Object.assign(new Error('cannot unlink'), {
-              code: 'EPERM',
-            })
-          },
-        },
-      }),
-    },
-  )) as typeof import('../src/rimraf-move-remove.js')
-
-  t.afterEach(() => (CHMODS.length = 0))
-
-  t.test('sync', t => {
-    // nest it so that we clean up the mess
-    const path = t.testdir({ test: fixture }) + '/test'
-    rimrafMoveRemoveSync(path, {})
-    t.matchSnapshot(CHMODS)
-    t.end()
-  })
-  t.test('async', async t => {
-    // nest it so that we clean up the mess
-    const path = t.testdir({ test: fixture }) + '/test'
-    await rimrafMoveRemove(path, {})
-    t.matchSnapshot(CHMODS)
-    t.end()
-  })
-  t.end()
-})
-
-t.test(
-  'handle EPERMs, chmod raises something other than ENOENT',
-  async t => {
-    const fs = await import('../src/fs.js')
-    const CHMODS: unknown[] = []
-    let threwAsync = false
-    let threwSync = false
-    const { rimrafMoveRemove, rimrafMoveRemoveSync } = (await t.mockImport(
-      '../src/rimraf-move-remove.js',
-      {
-        '../src/fix-eperm.js': (await t.mockImport('../src/fix-eperm.js', {
-          '../src/fs.js': t.createMock(fs, {
-            chmodSync: (path: string, mode: Mode) => {
-              CHMODS.push(['chmodSync', path, mode])
-              try {
-                fs.unlinkSync(path)
-              } catch {}
-              throw Object.assign(new Error('cannot chmod'), {
-                code: 'FOO',
-              })
-            },
-            promises: {
-              chmod: async (path: string, mode: Mode) => {
-                CHMODS.push(['chmod', path, mode])
-                try {
-                  fs.unlinkSync(path)
-                } catch {}
-                throw Object.assign(new Error('cannot chmod'), {
-                  code: 'FOO',
-                })
-              },
-            },
-          }),
-        })) as typeof import('../src/fix-eperm.js'),
-        '../src/fs.js': t.createMock(fs, {
-          unlinkSync: (path: string) => {
-            if (threwSync) {
-              return fs.unlinkSync(path)
-            }
-            threwSync = true
-            throw Object.assign(new Error('cannot unlink'), {
-              code: 'EPERM',
-            })
-          },
-          promises: {
-            unlink: async (path: string) => {
-              if (threwAsync) {
-                return fs.promises.unlink(path)
+  let rimrafMoveRemove: typeof import('../src/rimraf-move-remove.js').rimrafMoveRemove
+  let rimrafMoveRemoveSync: typeof import('../src/rimraf-move-remove.js').rimrafMoveRemoveSync
+  beforeAll(async () => {
+    ;({ rimrafMoveRemove, rimrafMoveRemoveSync } = await mockImport(
+      () => import('../src/rimraf-move-remove.js'),
+      [
+        [
+          () => import('../src/fix-eperm.js'),
+          (await mockImport(
+            () => import('../src/fix-eperm.js'),
+            [
+              [
+                () => import('../src/fs.js'),
+                {
+                  chmodSync: (path: string, mode: Mode) => {
+                    CHMODS.push(['chmodSync', path, mode])
+                    return fs.chmodSync(path, mode)
+                  },
+                  promises: {
+                    ...fs.promises,
+                    chmod: async (path: string, mode: Mode) => {
+                      CHMODS.push(['chmod', path, mode])
+                      return fs.promises.chmod(path, mode)
+                    },
+                  },
+                } as unknown as typeof FS,
+              ],
+            ],
+          )) as typeof import('../src/fix-eperm.js'),
+        ],
+        [
+          () => import('../src/fs.js'),
+          {
+            unlinkSync: (path: string) => {
+              if (threwSync) {
+                return fs.unlinkSync(path)
               }
-              threwAsync = true
+              threwSync = true
               throw Object.assign(new Error('cannot unlink'), {
                 code: 'EPERM',
               })
             },
-          },
-        }),
-      },
-    )) as typeof import('../src/rimraf-move-remove.js')
-
-    t.afterEach(() => (CHMODS.length = 0))
-
-    t.test('sync', t => {
-      // nest it so that we clean up the mess
-      const path = t.testdir({ test: fixture }) + '/test'
-      t.throws(() => rimrafMoveRemoveSync(path, {}), { code: 'EPERM' })
-      t.matchSnapshot(CHMODS)
-      t.end()
-    })
-    t.test('async', async t => {
-      // nest it so that we clean up the mess
-      const path = t.testdir({ test: fixture }) + '/test'
-      t.rejects(rimrafMoveRemove(path, {}), { code: 'EPERM' })
-      t.matchSnapshot(CHMODS)
-      t.end()
-    })
-    t.end()
-  },
-)
-
-t.test('rimraffing root, do not actually rmdir root', async t => {
-  const fs = await import('../src/fs.js')
-  let ROOT: undefined | string = undefined
-  const { rimrafMoveRemove, rimrafMoveRemoveSync } = (await t.mockImport(
-    '../src/rimraf-move-remove.js',
-    {
-      path: t.createMock(PATH, {
-        parse: (path: string) => {
-          const p = parse(path)
-          if (path === ROOT) {
-            p.root = path
-          }
-          return p
-        },
-      }),
-    },
-  )) as typeof import('../src/rimraf-move-remove.js')
-  t.test('async', async t => {
-    ROOT = t.testdir(fixture)
-    await rimrafMoveRemove(ROOT, { preserveRoot: false })
-    t.equal(fs.statSync(ROOT).isDirectory(), true, 'root still present')
-    t.same(fs.readdirSync(ROOT), [], 'entries all gone')
+            promises: {
+              ...fs.promises,
+              unlink: async (path: string) => {
+                if (threwAsync) {
+                  return fs.promises.unlink(path)
+                }
+                threwAsync = true
+                throw Object.assign(new Error('cannot unlink'), {
+                  code: 'EPERM',
+                })
+              },
+            },
+          } as unknown as typeof FS,
+        ],
+      ],
+    ))
   })
-  t.test('sync', async t => {
-    ROOT = t.testdir(fixture)
-    rimrafMoveRemoveSync(ROOT, { preserveRoot: false })
-    t.equal(fs.statSync(ROOT).isDirectory(), true, 'root still present')
-    t.same(fs.readdirSync(ROOT), [], 'entries all gone')
+
+  afterEach(() => (CHMODS.length = 0))
+
+  test('sync', () => {
+    // nest it so that we clean up the mess
+    const path = testdir({ test: fixture }) + '/test'
+    rimrafMoveRemoveSync(path, {})
+    assert.snapshot(formatSnapshot(CHMODS as unknown[][]))
   })
-  t.end()
+  test('async', async () => {
+    // nest it so that we clean up the mess
+    const path = testdir({ test: fixture }) + '/test'
+    await rimrafMoveRemove(path, {})
+    assert.snapshot(formatSnapshot(CHMODS as unknown[][]))
+  })
 })
 
-t.test(
+describe('handle EPERMs, chmod returns ENOENT', () => {
+  const fs = FS
+  const CHMODS: unknown[] = []
+  let threwAsync = false
+  let threwSync = false
+  let rimrafMoveRemove: typeof import('../src/rimraf-move-remove.js').rimrafMoveRemove
+  let rimrafMoveRemoveSync: typeof import('../src/rimraf-move-remove.js').rimrafMoveRemoveSync
+  beforeAll(async () => {
+    ;({ rimrafMoveRemove, rimrafMoveRemoveSync } = await mockImport(
+      () => import('../src/rimraf-move-remove.js'),
+      [
+        [
+          () => import('../src/fix-eperm.js'),
+          (await mockImport(
+            () => import('../src/fix-eperm.js'),
+            [
+              [
+                () => import('../src/fs.js'),
+                {
+                  chmodSync: (path: string, mode: Mode) => {
+                    CHMODS.push(['chmodSync', path, mode])
+                    try {
+                      fs.unlinkSync(path)
+                    } catch {}
+                    return fs.chmodSync(path, mode)
+                  },
+                  promises: {
+                    ...fs.promises,
+                    chmod: async (path: string, mode: Mode) => {
+                      CHMODS.push(['chmod', path, mode])
+                      try {
+                        fs.unlinkSync(path)
+                      } catch {}
+                      return fs.promises.chmod(path, mode)
+                    },
+                  },
+                } as unknown as typeof FS,
+              ],
+            ],
+          )) as typeof import('../src/fix-eperm.js'),
+        ],
+        [
+          () => import('../src/fs.js'),
+          {
+            unlinkSync: (path: string) => {
+              if (threwSync) {
+                return fs.unlinkSync(path)
+              }
+              threwSync = true
+              throw Object.assign(new Error('cannot unlink'), {
+                code: 'EPERM',
+              })
+            },
+            promises: {
+              ...fs.promises,
+              unlink: async (path: string) => {
+                if (threwAsync) {
+                  return fs.promises.unlink(path)
+                }
+                threwAsync = true
+                throw Object.assign(new Error('cannot unlink'), {
+                  code: 'EPERM',
+                })
+              },
+            },
+          } as unknown as typeof FS,
+        ],
+      ],
+    ))
+  })
+
+  afterEach(() => (CHMODS.length = 0))
+
+  test('sync', () => {
+    // nest it so that we clean up the mess
+    const path = testdir({ test: fixture }) + '/test'
+    rimrafMoveRemoveSync(path, {})
+    assert.snapshot(formatSnapshot(CHMODS as unknown[][]))
+  })
+  test('async', async () => {
+    // nest it so that we clean up the mess
+    const path = testdir({ test: fixture }) + '/test'
+    await rimrafMoveRemove(path, {})
+    assert.snapshot(formatSnapshot(CHMODS as unknown[][]))
+  })
+})
+
+describe('handle EPERMs, chmod raises something other than ENOENT', () => {
+  const fs = FS
+  const CHMODS: unknown[] = []
+  let threwAsync = false
+  let threwSync = false
+  let rimrafMoveRemove: typeof import('../src/rimraf-move-remove.js').rimrafMoveRemove
+  let rimrafMoveRemoveSync: typeof import('../src/rimraf-move-remove.js').rimrafMoveRemoveSync
+  beforeAll(async () => {
+    ;({ rimrafMoveRemove, rimrafMoveRemoveSync } = await mockImport(
+      () => import('../src/rimraf-move-remove.js'),
+      [
+        [
+          () => import('../src/fix-eperm.js'),
+          (await mockImport(
+            () => import('../src/fix-eperm.js'),
+            [
+              [
+                () => import('../src/fs.js'),
+                {
+                  chmodSync: (path: string, mode: Mode) => {
+                    CHMODS.push(['chmodSync', path, mode])
+                    try {
+                      fs.unlinkSync(path)
+                    } catch {}
+                    throw Object.assign(new Error('cannot chmod'), {
+                      code: 'FOO',
+                    })
+                  },
+                  promises: {
+                    ...fs.promises,
+                    chmod: async (path: string, mode: Mode) => {
+                      CHMODS.push(['chmod', path, mode])
+                      try {
+                        fs.unlinkSync(path)
+                      } catch {}
+                      throw Object.assign(new Error('cannot chmod'), {
+                        code: 'FOO',
+                      })
+                    },
+                  },
+                } as unknown as typeof FS,
+              ],
+            ],
+          )) as typeof import('../src/fix-eperm.js'),
+        ],
+        [
+          () => import('../src/fs.js'),
+          {
+            unlinkSync: (path: string) => {
+              if (threwSync) {
+                return fs.unlinkSync(path)
+              }
+              threwSync = true
+              throw Object.assign(new Error('cannot unlink'), {
+                code: 'EPERM',
+              })
+            },
+            promises: {
+              ...fs.promises,
+              unlink: async (path: string) => {
+                if (threwAsync) {
+                  return fs.promises.unlink(path)
+                }
+                threwAsync = true
+                throw Object.assign(new Error('cannot unlink'), {
+                  code: 'EPERM',
+                })
+              },
+            },
+          } as unknown as typeof FS,
+        ],
+      ],
+    ))
+  })
+
+  afterEach(() => (CHMODS.length = 0))
+
+  test('sync', () => {
+    // nest it so that we clean up the mess
+    const path = testdir({ test: fixture }) + '/test'
+    assert.throws(() => rimrafMoveRemoveSync(path, {}), { code: 'EPERM' })
+    assert.snapshot(formatSnapshot(CHMODS as unknown[][]))
+  })
+  test('async', async () => {
+    // nest it so that we clean up the mess
+    const path = testdir({ test: fixture }) + '/test'
+    await assert.rejects(rimrafMoveRemove(path, {}), { code: 'EPERM' })
+    assert.snapshot(formatSnapshot(CHMODS as unknown[][]))
+  })
+})
+
+describe('rimraffing root, do not actually rmdir root', () => {
+  const fs = FS
+  let ROOT: undefined | string = undefined
+  let rimrafMoveRemove: typeof import('../src/rimraf-move-remove.js').rimrafMoveRemove
+  let rimrafMoveRemoveSync: typeof import('../src/rimraf-move-remove.js').rimrafMoveRemoveSync
+  beforeAll(async () => {
+    ;({ rimrafMoveRemove, rimrafMoveRemoveSync } = await mockImport(
+      () => import('../src/rimraf-move-remove.js'),
+      [
+        [
+          () => import('path'),
+          {
+            parse: (path: string) => {
+              const p = parse(path)
+              if (path === ROOT) {
+                p.root = path
+              }
+              return p
+            },
+          } as unknown as typeof PATH,
+        ],
+      ],
+    ))
+  })
+  test('async', async () => {
+    ROOT = testdir(fixture)
+    await rimrafMoveRemove(ROOT, { preserveRoot: false })
+    assert.equal(
+      fs.statSync(ROOT).isDirectory(),
+      true,
+      'root still present',
+    )
+    assert.deepEqual(fs.readdirSync(ROOT), [], 'entries all gone')
+  })
+  test('sync', async () => {
+    ROOT = testdir(fixture)
+    rimrafMoveRemoveSync(ROOT, { preserveRoot: false })
+    assert.equal(
+      fs.statSync(ROOT).isDirectory(),
+      true,
+      'root still present',
+    )
+    assert.deepEqual(fs.readdirSync(ROOT), [], 'entries all gone')
+  })
+})
+
+describe(
   'abort if the signal says to',
-  { skip: typeof AbortController === 'undefined' },
-  async t => {
-    const { rimrafMoveRemove, rimrafMoveRemoveSync } = (await t.mockImport(
-      '../src/rimraf-move-remove.js',
-    )) as typeof import('../src/rimraf-move-remove.js')
-    t.test('sync', t => {
+  {
+    skip: typeof AbortController === 'undefined' && 'no AbortController',
+  },
+  () => {
+    let rimrafMoveRemove: typeof import('../src/rimraf-move-remove.js').rimrafMoveRemove
+    let rimrafMoveRemoveSync: typeof import('../src/rimraf-move-remove.js').rimrafMoveRemoveSync
+    beforeAll(async () => {
+      ;({ rimrafMoveRemove, rimrafMoveRemoveSync } = await mockImport(
+        () => import('../src/rimraf-move-remove.js'),
+        [],
+      ))
+    })
+    test('sync', () => {
       const ac = new AbortController()
       const { signal } = ac
       ac.abort(new Error('aborted rimraf'))
-      const d = t.testdir(fixture)
-      t.throws(() => rimrafMoveRemoveSync(d, { signal }))
-      t.end()
+      const d = testdir(fixture)
+      assert.throws(() => rimrafMoveRemoveSync(d, { signal }), Error)
     })
-    t.test('sync abort in filter', t => {
-      const d = t.testdir(fixture)
+    test('sync abort in filter', () => {
+      const d = testdir(fixture)
       const ac = new AbortController()
       const { signal } = ac
       const opt = {
@@ -586,41 +723,44 @@ t.test(
           return true
         },
       }
-      t.throws(() => rimrafMoveRemoveSync(d, opt), { message: 'done' })
-      t.end()
+      assert.throws(() => rimrafMoveRemoveSync(d, opt), {
+        message: 'done',
+      })
     })
-    t.test('async', async t => {
+    test('async', async () => {
       const ac = new AbortController()
       const { signal } = ac
-      const d = t.testdir(fixture)
-      const p = t.rejects(() => rimrafMoveRemove(d, { signal }))
+      const d = testdir(fixture)
+      const p = assert.rejects(
+        () => rimrafMoveRemove(d, { signal }),
+        Error,
+      )
       ac.abort(new Error('aborted rimraf'))
       await p
     })
-    t.test('async, pre-aborted', async t => {
+    test('async, pre-aborted', async () => {
       const ac = new AbortController()
       const { signal } = ac
-      const d = t.testdir(fixture)
+      const d = testdir(fixture)
       ac.abort(new Error('aborted rimraf'))
-      await t.rejects(() => rimrafMoveRemove(d, { signal }))
+      await assert.rejects(() => rimrafMoveRemove(d, { signal }), Error)
     })
-    t.end()
   },
 )
 
-t.test('filter function', async t => {
+describe('filter function', () => {
   for (const f of ['i', 'j']) {
-    t.test(`filter=${f}`, t => {
-      t.test('sync', t => {
-        const dir = t.testdir(fixture)
+    describe(`filter=${f}`, () => {
+      test('sync', () => {
+        const dir = testdir(fixture)
         const saw: string[] = []
         const filter = (p: string) => {
           saw.push(relative(process.cwd(), p).replace(/\\/g, '/'))
           return basename(p) !== f
         }
         rimrafMoveRemoveSync(dir, { filter })
-        t.matchSnapshot(
-          [saw.sort((a, b) => a.localeCompare(b, 'en'))],
+        assert.snapshot(
+          formatSnapshot([saw.sort((a, b) => a.localeCompare(b, 'en'))]),
           'paths seen',
         )
         statSync(dir)
@@ -630,30 +770,29 @@ t.test('filter function', async t => {
         if (f === 'j') {
           statSync(dir + '/c/f/i/j')
         } else {
-          t.throws(() => statSync(dir + '/c/f/i/j'))
+          assert.throws(() => statSync(dir + '/c/f/i/j'), Error)
         }
-        t.throws(() => statSync(dir + '/a'))
-        t.throws(() => statSync(dir + '/b'))
-        t.throws(() => statSync(dir + '/c/d'))
-        t.throws(() => statSync(dir + '/c/e'))
-        t.throws(() => statSync(dir + '/c/f/g'))
-        t.throws(() => statSync(dir + '/c/f/h'))
-        t.throws(() => statSync(dir + '/c/f/i/k'))
-        t.throws(() => statSync(dir + '/c/f/i/l'))
-        t.throws(() => statSync(dir + '/c/f/i/m'))
-        t.end()
+        assert.throws(() => statSync(dir + '/a'), Error)
+        assert.throws(() => statSync(dir + '/b'), Error)
+        assert.throws(() => statSync(dir + '/c/d'), Error)
+        assert.throws(() => statSync(dir + '/c/e'), Error)
+        assert.throws(() => statSync(dir + '/c/f/g'), Error)
+        assert.throws(() => statSync(dir + '/c/f/h'), Error)
+        assert.throws(() => statSync(dir + '/c/f/i/k'), Error)
+        assert.throws(() => statSync(dir + '/c/f/i/l'), Error)
+        assert.throws(() => statSync(dir + '/c/f/i/m'), Error)
       })
 
-      t.test('async', async t => {
-        const dir = t.testdir(fixture)
+      test('async', async () => {
+        const dir = testdir(fixture)
         const saw: string[] = []
         const filter = (p: string) => {
           saw.push(relative(process.cwd(), p).replace(/\\/g, '/'))
           return basename(p) !== f
         }
         await rimrafMoveRemove(dir, { filter })
-        t.matchSnapshot(
-          [saw.sort((a, b) => a.localeCompare(b, 'en'))],
+        assert.snapshot(
+          formatSnapshot([saw.sort((a, b) => a.localeCompare(b, 'en'))]),
           'paths seen',
         )
         statSync(dir)
@@ -663,21 +802,21 @@ t.test('filter function', async t => {
         if (f === 'j') {
           statSync(dir + '/c/f/i/j')
         } else {
-          t.throws(() => statSync(dir + '/c/f/i/j'))
+          assert.throws(() => statSync(dir + '/c/f/i/j'), Error)
         }
-        t.throws(() => statSync(dir + '/a'))
-        t.throws(() => statSync(dir + '/b'))
-        t.throws(() => statSync(dir + '/c/d'))
-        t.throws(() => statSync(dir + '/c/e'))
-        t.throws(() => statSync(dir + '/c/f/g'))
-        t.throws(() => statSync(dir + '/c/f/h'))
-        t.throws(() => statSync(dir + '/c/f/i/k'))
-        t.throws(() => statSync(dir + '/c/f/i/l'))
-        t.throws(() => statSync(dir + '/c/f/i/m'))
+        assert.throws(() => statSync(dir + '/a'), Error)
+        assert.throws(() => statSync(dir + '/b'), Error)
+        assert.throws(() => statSync(dir + '/c/d'), Error)
+        assert.throws(() => statSync(dir + '/c/e'), Error)
+        assert.throws(() => statSync(dir + '/c/f/g'), Error)
+        assert.throws(() => statSync(dir + '/c/f/h'), Error)
+        assert.throws(() => statSync(dir + '/c/f/i/k'), Error)
+        assert.throws(() => statSync(dir + '/c/f/i/l'), Error)
+        assert.throws(() => statSync(dir + '/c/f/i/m'), Error)
       })
 
-      t.test('async filter', async t => {
-        const dir = t.testdir(fixture)
+      test('async filter', async () => {
+        const dir = testdir(fixture)
         const saw: string[] = []
         const filter = async (p: string) => {
           saw.push(relative(process.cwd(), p).replace(/\\/g, '/'))
@@ -685,8 +824,8 @@ t.test('filter function', async t => {
           return basename(p) !== f
         }
         await rimrafMoveRemove(dir, { filter })
-        t.matchSnapshot(
-          [saw.sort((a, b) => a.localeCompare(b, 'en'))],
+        assert.snapshot(
+          formatSnapshot([saw.sort((a, b) => a.localeCompare(b, 'en'))]),
           'paths seen',
         )
         statSync(dir)
@@ -696,28 +835,25 @@ t.test('filter function', async t => {
         if (f === 'j') {
           statSync(dir + '/c/f/i/j')
         } else {
-          t.throws(() => statSync(dir + '/c/f/i/j'))
+          assert.throws(() => statSync(dir + '/c/f/i/j'), Error)
         }
-        t.throws(() => statSync(dir + '/a'))
-        t.throws(() => statSync(dir + '/b'))
-        t.throws(() => statSync(dir + '/c/d'))
-        t.throws(() => statSync(dir + '/c/e'))
-        t.throws(() => statSync(dir + '/c/f/g'))
-        t.throws(() => statSync(dir + '/c/f/h'))
-        t.throws(() => statSync(dir + '/c/f/i/k'))
-        t.throws(() => statSync(dir + '/c/f/i/l'))
-        t.throws(() => statSync(dir + '/c/f/i/m'))
+        assert.throws(() => statSync(dir + '/a'), Error)
+        assert.throws(() => statSync(dir + '/b'), Error)
+        assert.throws(() => statSync(dir + '/c/d'), Error)
+        assert.throws(() => statSync(dir + '/c/e'), Error)
+        assert.throws(() => statSync(dir + '/c/f/g'), Error)
+        assert.throws(() => statSync(dir + '/c/f/h'), Error)
+        assert.throws(() => statSync(dir + '/c/f/i/k'), Error)
+        assert.throws(() => statSync(dir + '/c/f/i/l'), Error)
+        assert.throws(() => statSync(dir + '/c/f/i/m'), Error)
       })
-      t.end()
     })
   }
-  t.end()
 })
 
-t.test('do not follow symlinks', t => {
+describe('do not follow symlinks', () => {
   const fixture = {
     x: {
-      y: t.fixture('symlink', '../z'),
       z: '',
     },
     z: {
@@ -725,20 +861,23 @@ t.test('do not follow symlinks', t => {
       b: { c: '' },
     },
   }
-  t.test('sync', t => {
-    const d = t.testdir(fixture)
-    t.equal(rimrafMoveRemoveSync(d + '/x', {}), true)
-    statSync(d + '/z')
-    statSync(d + '/z/a')
-    statSync(d + '/z/b/c')
-    t.end()
-  })
-  t.test('async', async t => {
-    const d = t.testdir(fixture)
-    t.equal(await rimrafMoveRemove(d + '/x', {}), true)
+  const symlinkFixture = () => {
+    const d = testdir(fixture)
+    symlinkSync('../z', d + '/x/y')
+    return d
+  }
+  test('sync', () => {
+    const d = symlinkFixture()
+    assert.equal(rimrafMoveRemoveSync(d + '/x', {}), true)
     statSync(d + '/z')
     statSync(d + '/z/a')
     statSync(d + '/z/b/c')
   })
-  t.end()
+  test('async', async () => {
+    const d = symlinkFixture()
+    assert.equal(await rimrafMoveRemove(d + '/x', {}), true)
+    statSync(d + '/z')
+    statSync(d + '/z/a')
+    statSync(d + '/z/b/c')
+  })
 })

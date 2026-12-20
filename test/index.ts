@@ -1,6 +1,15 @@
 import { statSync } from 'fs'
 import { resolve } from 'path'
-import t from 'tap'
+import {
+  afterEach,
+  assert,
+  beforeAll,
+  describe,
+  mockImport,
+  stub,
+  test,
+  testdir,
+} from 'ubqtest'
 import type {
   RimrafAsyncOptions,
   RimrafOptions,
@@ -8,14 +17,12 @@ import type {
 } from '../src/index.js'
 import { rimraf, rimrafSync } from '../src/index.js'
 
-import * as OPTARG from '../dist/esm/opt-arg.js'
-
-t.test('mocky unit tests to select the correct function', async t => {
+describe('mocky unit tests to select the correct function', () => {
   // don't mock rimrafManual, so we can test the platform switch
   const CALLS: any[] = []
   let USE_NATIVE = true
   const mocks = {
-    '../dist/esm/use-native.js': {
+    useNative: {
       useNative: (opt: RimrafOptions) => {
         CALLS.push(['useNative', opt])
         return USE_NATIVE
@@ -25,12 +32,13 @@ t.test('mocky unit tests to select the correct function', async t => {
         return USE_NATIVE
       },
     },
-    '../dist/esm/path-arg.js': (path: string) => {
-      CALLS.push(['pathArg', path])
-      return path
+    pathArg: {
+      default: (path: string) => {
+        CALLS.push(['pathArg', path])
+        return path
+      },
     },
-    '../dist/esm/opt-arg.js': {
-      ...OPTARG,
+    optArg: {
       optArg: (opt: RimrafOptions) => {
         CALLS.push(['optArg', opt])
         return opt
@@ -40,7 +48,7 @@ t.test('mocky unit tests to select the correct function', async t => {
         return opt
       },
     },
-    '../dist/esm/rimraf-posix.js': {
+    rimrafPosix: {
       rimrafPosix: async (path: string, opt: RimrafOptions) => {
         CALLS.push(['rimrafPosix', path, opt])
       },
@@ -48,7 +56,7 @@ t.test('mocky unit tests to select the correct function', async t => {
         CALLS.push(['rimrafPosixSync', path, opt])
       },
     },
-    '../dist/esm/rimraf-windows.js': {
+    rimrafWindows: {
       rimrafWindows: async (path: string, opt: RimrafOptions) => {
         CALLS.push(['rimrafWindows', path, opt])
       },
@@ -56,7 +64,7 @@ t.test('mocky unit tests to select the correct function', async t => {
         CALLS.push(['rimrafWindowsSync', path, opt])
       },
     },
-    '../dist/esm/rimraf-native.js': {
+    rimrafNative: {
       rimrafNative: async (path: string, opt: RimrafOptions) => {
         CALLS.push(['rimrafNative', path, opt])
       },
@@ -65,62 +73,82 @@ t.test('mocky unit tests to select the correct function', async t => {
       },
     },
   }
-  t.intercept(process, 'platform', { value: 'posix' })
+  let rimraf: typeof import('../src/index.js').rimraf
+  beforeAll(async () => {
+    stub(process, 'platform', 'posix' as NodeJS.Platform)
+    ;({ rimraf } = await mockImport(
+      () => import('../src/index.js'),
+      [
+        [
+          () => import('../src/use-native.js'),
+          mocks.useNative as unknown as typeof import('../src/use-native.js'),
+        ],
+        [
+          () => import('../src/path-arg.js'),
+          mocks.pathArg as unknown as typeof import('../src/path-arg.js'),
+        ],
+        [
+          () => import('../src/opt-arg.js'),
+          mocks.optArg as unknown as typeof import('../src/opt-arg.js'),
+        ],
+        [
+          () => import('../src/rimraf-posix.js'),
+          mocks.rimrafPosix as unknown as typeof import('../src/rimraf-posix.js'),
+        ],
+        [
+          () => import('../src/rimraf-windows.js'),
+          mocks.rimrafWindows as unknown as typeof import('../src/rimraf-windows.js'),
+        ],
+        [
+          () => import('../src/rimraf-native.js'),
+          mocks.rimrafNative as unknown as typeof import('../src/rimraf-native.js'),
+        ],
+      ],
+    ))
+  })
 
-  const { rimraf } = (await t.mockImport(
-    '../dist/esm/index.js',
-    mocks,
-  )) as typeof import('../dist/esm/index.js')
-
-  t.afterEach(() => (CALLS.length = 0))
+  afterEach(() => (CALLS.length = 0))
   for (const useNative of [true, false]) {
-    t.test(`main function, useNative=${useNative}`, t => {
+    test(`main function, useNative=${useNative}`, () => {
       USE_NATIVE = useNative
       rimraf('path', { a: 1 } as unknown as RimrafAsyncOptions)
       rimraf.sync('path', { a: 2 } as unknown as RimrafSyncOptions)
-      t.equal(rimraf.rimraf, rimraf)
-      t.equal(rimraf.rimrafSync, rimraf.sync)
-      t.matchSnapshot(CALLS)
-      t.end()
+      assert.equal(rimraf.rimraf, rimraf)
+      assert.equal(rimraf.rimrafSync, rimraf.sync)
+      assert.snapshot(CALLS)
     })
   }
 
-  t.test('manual', t => {
+  test('manual', () => {
     rimraf.manual('path', { a: 3 } as unknown as RimrafAsyncOptions)
     rimraf.manual.sync('path', { a: 4 } as unknown as RimrafSyncOptions)
-    t.equal(rimraf.manualSync, rimraf.manual.sync)
-    t.matchSnapshot(CALLS)
-    t.end()
+    assert.equal(rimraf.manualSync, rimraf.manual.sync)
+    assert.snapshot(CALLS)
   })
 
-  t.test('native', t => {
+  test('native', () => {
     rimraf.native('path', { a: 5 } as unknown as RimrafAsyncOptions)
     rimraf.native.sync('path', { a: 6 } as unknown as RimrafSyncOptions)
-    t.equal(rimraf.nativeSync, rimraf.native.sync)
-    t.matchSnapshot(CALLS)
-    t.end()
+    assert.equal(rimraf.nativeSync, rimraf.native.sync)
+    assert.snapshot(CALLS)
   })
 
-  t.test('posix', t => {
+  test('posix', () => {
     rimraf.posix('path', { a: 7 } as unknown as RimrafAsyncOptions)
     rimraf.posix.sync('path', { a: 8 } as unknown as RimrafSyncOptions)
-    t.equal(rimraf.posixSync, rimraf.posix.sync)
-    t.matchSnapshot(CALLS)
-    t.end()
+    assert.equal(rimraf.posixSync, rimraf.posix.sync)
+    assert.snapshot(CALLS)
   })
 
-  t.test('windows', t => {
+  test('windows', () => {
     rimraf.windows('path', { a: 9 } as unknown as RimrafAsyncOptions)
     rimraf.windows.sync('path', { a: 10 } as unknown as RimrafSyncOptions)
-    t.equal(rimraf.windowsSync, rimraf.windows.sync)
-    t.matchSnapshot(CALLS)
-    t.end()
+    assert.equal(rimraf.windowsSync, rimraf.windows.sync)
+    assert.snapshot(CALLS)
   })
-
-  t.end()
 })
 
-t.test('actually delete some stuff', t => {
+describe('actually delete some stuff', () => {
   const fixture = {
     a: 'a',
     b: 'b',
@@ -142,44 +170,48 @@ t.test('actually delete some stuff', t => {
       },
     },
   }
-  t.test('sync', t => {
-    const path = t.testdir(fixture)
+  test('sync', () => {
+    const path = testdir(fixture)
     rimraf.sync(path)
-    t.throws(() => statSync(path), { code: 'ENOENT' }, 'deleted')
-    t.end()
+    assert.throws(() => statSync(path), { code: 'ENOENT' }, 'deleted')
   })
-  t.test('async', async t => {
-    const path = t.testdir(fixture)
+  test('async', async () => {
+    const path = testdir(fixture)
     await rimraf(path)
-    t.throws(() => statSync(path), { code: 'ENOENT' })
+    assert.throws(() => statSync(path), { code: 'ENOENT' })
   })
-  t.end()
 })
 
-t.test('accept array of paths as first arg', async t => {
+test('accept array of paths as first arg', async () => {
   const ASYNC_CALLS: any[] = []
   const SYNC_CALLS: any[] = []
-  const { rimraf, rimrafSync } = (await t.mockImport(
-    '../dist/esm/index.js',
-    {
-      '../dist/esm/use-native.js': {
-        useNative: () => true,
-        useNativeSync: () => true,
-      },
-      '../dist/esm/rimraf-native.js': {
-        rimrafNative: async (path: string, opt: RimrafOptions) =>
-          ASYNC_CALLS.push([path, opt]),
-        rimrafNativeSync: (path: string, opt: RimrafOptions) =>
-          SYNC_CALLS.push([path, opt]),
-      },
-    },
-  )) as typeof import('../dist/esm/index.js')
-  t.equal(await rimraf(['a', 'b', 'c']), true)
-  t.equal(
+  const { rimraf, rimrafSync } = await mockImport(
+    () => import('../src/index.js'),
+    [
+      [
+        () => import('../src/use-native.js'),
+        {
+          useNative: () => true,
+          useNativeSync: () => true,
+        },
+      ],
+      [
+        () => import('../src/rimraf-native.js'),
+        {
+          rimrafNative: async (path: string, opt: RimrafOptions) =>
+            ASYNC_CALLS.push([path, opt]),
+          rimrafNativeSync: (path: string, opt: RimrafOptions) =>
+            SYNC_CALLS.push([path, opt]),
+        } as unknown as typeof import('../src/rimraf-native.js'),
+      ],
+    ],
+  )
+  assert.equal(await rimraf(['a', 'b', 'c']), true)
+  assert.equal(
     await rimraf(['i', 'j', 'k'], { x: 'ya' } as unknown as RimrafOptions),
     true,
   )
-  t.same(ASYNC_CALLS, [
+  assert.deepEqual(ASYNC_CALLS, [
     [resolve('a'), {}],
     [resolve('b'), {}],
     [resolve('c'), {}],
@@ -188,14 +220,14 @@ t.test('accept array of paths as first arg', async t => {
     [resolve('k'), { x: 'ya' }],
   ])
 
-  t.equal(rimrafSync(['x', 'y', 'z']), true)
-  t.equal(
+  assert.equal(rimrafSync(['x', 'y', 'z']), true)
+  assert.equal(
     rimrafSync(['m', 'n', 'o'], {
       cat: 'chai',
     } as unknown as RimrafSyncOptions),
     true,
   )
-  t.same(SYNC_CALLS, [
+  assert.deepEqual(SYNC_CALLS, [
     [resolve('x'), {}],
     [resolve('y'), {}],
     [resolve('z'), {}],
@@ -205,7 +237,7 @@ t.test('accept array of paths as first arg', async t => {
   ])
 })
 
-t.test('deleting globs', async t => {
+describe('deleting globs', () => {
   const fixture = {
     a: 'a',
     b: 'b',
@@ -228,19 +260,16 @@ t.test('deleting globs', async t => {
     },
   }
 
-  t.test('sync', t => {
-    const cwd = t.testdir(fixture)
+  test('sync', () => {
+    const cwd = testdir(fixture)
     rimrafSync('**/f/**/m', { glob: { cwd } })
-    t.throws(() => statSync(cwd + '/c/f/i/m'))
+    assert.throws(() => statSync(cwd + '/c/f/i/m'), Error)
     statSync(cwd + '/c/f/i/l')
-    t.end()
   })
-  t.test('async', async t => {
-    const cwd = t.testdir(fixture)
+  test('async', async () => {
+    const cwd = testdir(fixture)
     await rimraf('**/f/**/m', { glob: { cwd } })
-    t.throws(() => statSync(cwd + '/c/f/i/m'))
+    assert.throws(() => statSync(cwd + '/c/f/i/m'), Error)
     statSync(cwd + '/c/f/i/l')
   })
-
-  t.end()
 })

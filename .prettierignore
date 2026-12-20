@@ -7,12 +7,12 @@
 /.github
 /dist
 /.env
-/tap-snapshots
 /.nyc_output
 /coverage
 /benchmark
-/.tap
 /test/fixture
 /test/fixtures
 /.tshy
 /docs
+/.ubq
+/.claude
