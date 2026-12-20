@@ -15,7 +15,8 @@ test('posix platform', async () => {
   stub(process, 'platform', 'posix' as NodeJS.Platform)
   const { defaultTmp, defaultTmpSync } = (await mockImport(
     () => import('../src/default-tmp.js'),
-    [],
+    // an empty mock of the module gives a new instance of it
+    [[() => import('../src/default-tmp.js'), {}]],
   )) as typeof import('../src/default-tmp.js')
   assert.equal(defaultTmpSync('anything'), tmpdir())
   assert.equal(await defaultTmp('anything').then(t => t), tmpdir())

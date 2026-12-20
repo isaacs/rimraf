@@ -11,7 +11,8 @@ for (const [platform, version, expect] of [
     stub(process, 'version', version)
     const { useNative, useNativeSync } = (await mockImport(
       () => import('../src/use-native.js'),
-      [],
+      // an empty mock of the module gives a new instance of it
+      [[() => import('../src/use-native.js'), {}]],
     )) as typeof import('../src/use-native.js')
     if (expect) {
       // always need manual if a signal is passed in

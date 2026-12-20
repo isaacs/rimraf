@@ -35,8 +35,8 @@ const wrap = (
     if (options.glob && isStrings(path)) {
       path = await glob(path, options.glob)
     }
-    return Array.isArray(path) ?
-        !!(
+    return Array.isArray(path)
+      ? !!(
           await Promise.all(
             path.map(p => fn(pathArg(p, options), options)),
           )
@@ -55,8 +55,8 @@ const wrapSync = (fn: (p: string, o: RimrafSyncOptions) => boolean) => {
     if (options.glob && isStrings(path)) {
       path = globSync(path, options.glob)
     }
-    return Array.isArray(path) ?
-        !!path
+    return Array.isArray(path)
+      ? !!path
           .map(p => fn(pathArg(p, options), options))
           .reduce((a, b) => a && b, true)
       : !!fn(pathArg(path, options), options)
@@ -88,9 +88,9 @@ export const moveRemove = Object.assign(wrap(rimrafMoveRemove), {
 })
 
 export const rimrafSync = wrapSync((path, opt) =>
-  useNativeSync(opt) ?
-    rimrafNativeSync(path, opt)
-  : rimrafManualSync(path, opt),
+  useNativeSync(opt)
+    ? rimrafNativeSync(path, opt)
+    : rimrafManualSync(path, opt),
 )
 export const sync = rimrafSync
 

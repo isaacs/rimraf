@@ -7,13 +7,14 @@ for (const platform of ['win32', 'posix']) {
     stub(process, 'platform', platform as NodeJS.Platform)
     const { rimrafManual, rimrafManualSync } = (await mockImport(
       () => import('../src/rimraf-manual.js'),
-      [],
+      // an empty mock of the module gives a new instance of it
+      [[() => import('../src/rimraf-manual.js'), {}]],
     )) as typeof import('../src/rimraf-manual.js')
 
     const [expectManual, expectManualSync] =
-      platform === 'win32' ?
-        [rimrafWindows, rimrafWindowsSync]
-      : [rimrafPosix, rimrafPosixSync]
+      platform === 'win32'
+        ? [rimrafWindows, rimrafWindowsSync]
+        : [rimrafPosix, rimrafPosixSync]
 
     assert.equal(rimrafManual, expectManual, 'got expected implementation')
     assert.equal(

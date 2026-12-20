@@ -27,7 +27,8 @@
     }
   },
   "files": [
-    "dist"
+    "dist",
+    "src"
   ],
   "description": "A deep deletion module for node (like `rm -rf`)",
   "author": "Isaac Z. Schlueter <i@izs.me> (http://blog.izs.me/)",
@@ -41,20 +42,20 @@
     "presnap": "npm run prepare",
     "test": "ubq",
     "snap": "ubq --update",
-    "format": "prettier --write . --log-level warn",
+    "format": "oxfmt",
     "benchmark": "node benchmark/index.js",
-    "typedoc": "typedoc --tsconfig .tshy/esm.json ./src/*.ts",
+    "typedoc": "typedoc",
     "lint": "oxlint --fix src test",
     "postsnap": "npm run lint",
     "postlint": "npm run format"
   },
   "devDependencies": {
-    "@types/node": "^26.6.6",
-    "oxlint": "^1.91.0",
-    "prettier": "^3.9.10",
-    "tshy": "^4.1.4",
-    "typedoc": "^0.28.20",
-    "ubqtest": "^1.7.0"
+    "@isaacs/typedoc": "^1.0.3",
+    "@types/node": "^26.6.12",
+    "oxfmt": "^0.83.0",
+    "oxlint": "^1.98.0",
+    "tshy": "^5.1.0",
+    "ubqtest": "^1.11.0"
   },
   "funding": {
     "url": "https://github.com/sponsors/isaacs"
@@ -63,7 +64,7 @@
     "node": "20 || >=22"
   },
   "dependencies": {
-    "glob": "^15.0.3",
+    "glob": "^15.0.9",
     "package-json-from-dist": "^1.0.1"
   },
   "keywords": [

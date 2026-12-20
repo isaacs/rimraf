@@ -60,16 +60,16 @@ const optArgT = <T extends RimrafOptions>(
     return options as T & { glob: undefined }
   }
   const globOpt =
-    glob === true ?
-      opt.signal ?
-        { signal: opt.signal }
-      : {}
-    : opt.signal ?
-      {
-        signal: opt.signal,
-        ...glob,
-      }
-    : glob
+    glob === true
+      ? opt.signal
+        ? { signal: opt.signal }
+        : {}
+      : opt.signal
+        ? {
+            signal: opt.signal,
+            ...glob,
+          }
+        : glob
   return {
     ...options,
     glob: {

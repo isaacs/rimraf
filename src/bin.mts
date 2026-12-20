@@ -258,9 +258,9 @@ const main = async (...args: string[]) => {
     return 1
   }
 
-  await (interactive ?
-    interactiveRimraf(impl, paths, opt)
-  : impl(paths, opt))
+  await (interactive
+    ? interactiveRimraf(impl, paths, opt)
+    : impl(paths, opt))
 
   return 0
 }

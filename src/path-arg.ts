@@ -22,10 +22,13 @@ export function pathArg(
     const type = typeof path
     const ctor = path && type === 'object' && path.constructor
     const received =
-      path instanceof URL ? `"${path.protocol}" URL object`
-      : ctor && ctor.name ? `an instance of ${ctor.name}`
-      : type === 'object' ? inspect(path)
-      : `type ${type} ${path}`
+      path instanceof URL
+        ? `"${path.protocol}" URL object`
+        : ctor && ctor.name
+          ? `an instance of ${ctor.name}`
+          : type === 'object'
+            ? inspect(path)
+            : `type ${type} ${path}`
     const msg =
       'The "path" argument must be of type string, Buffer, or "file:" URL. ' +
       `Received ${received}`

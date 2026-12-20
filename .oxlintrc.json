@@ -188,5 +188,12 @@
     "builtin": true
   },
   "globals": {},
-  "ignorePatterns": ["**/fixtures/**", "**/docs/**", ".ubq"]
+  "ignorePatterns": [
+    "**/fixtures/**",
+    "**/.tap/**",
+    "**/.ubq/**",
+    "**/docs/**",
+    "**/tap-snapshots/**",
+    "**/ubq-snapshots/**"
+  ]
 }
