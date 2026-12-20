@@ -28,7 +28,7 @@ for (const platform of ['win32', 'posix'] as const) {
         '\\\\?\\C:\\a\\b',
       ]
       for (const p of goodPaths) {
-        assert.equal(pathArg(p), path.resolve(p), `accepts ${p}`)
+        assert.equal(pathArg(p), p, `accepts ${p}`)
       }
       const badPaths = [
         'c:\\a\\b:c',
