@@ -52,10 +52,10 @@
   "devDependencies": {
     "@isaacs/typedoc": "^1.0.3",
     "@types/node": "^26.6.12",
-    "oxfmt": "^0.83.0",
-    "oxlint": "^1.98.0",
+    "oxfmt": "^0.85.0",
+    "oxlint": "^1.100.0",
     "tshy": "^5.1.0",
-    "ubqtest": "^1.11.0"
+    "ubqtest": "^2.1.0"
   },
   "funding": {
     "url": "https://github.com/sponsors/isaacs"
@@ -64,7 +64,7 @@
     "node": "20 || >=22"
   },
   "dependencies": {
-    "glob": "^15.0.9",
+    "glob": "^15.0.19",
     "package-json-from-dist": "^1.0.1"
   },
   "keywords": [
