@@ -110,3 +110,36 @@ test('throw unknown error gives up right away', async () => {
   const rB = retryBusy(asyncMethod)
   await assert.rejects(rB(arg, opt), { message: 'nope' })
 })
+
+test('maxRetries: 0 disables retries', async () => {
+  const opt = { maxRetries: 0, maxBackoff: 0 }
+  let calls = 0
+  const method = (a: string) => {
+    calls++
+    throw Object.assign(new Error('EBUSY'), { path: a, code: 'EBUSY' })
+  }
+  assert.throws(() => retryBusySync(method)('path', opt), {
+    path: 'path',
+    code: 'EBUSY',
+  })
+  assert.equal(calls, 1)
+  calls = 0
+  await assert.rejects(
+    retryBusy(async (a: string) => method(a))('path', opt),
+    { path: 'path', code: 'EBUSY' },
+  )
+  assert.equal(calls, 1)
+})
+
+test('maxBackoff: 0 skips the backoff phase', async () => {
+  let calls = 0
+  const method = async (a: string) => {
+    calls++
+    throw Object.assign(new Error('EBUSY'), { path: a, code: 'EBUSY' })
+  }
+  await assert.rejects(
+    retryBusy(method)('path', { maxRetries: 2, maxBackoff: 0 }),
+    { path: 'path', code: 'EBUSY' },
+  )
+  assert.equal(calls, 3)
+})
