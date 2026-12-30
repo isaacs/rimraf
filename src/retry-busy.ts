@@ -16,9 +16,9 @@ export const retryBusy = <T>(fn: (path: string) => Promise<T>) => {
     backoff = 1,
     total = 0,
   ) => {
-    const mbo = opt.maxBackoff || MAXBACKOFF
+    const mbo = opt.maxBackoff ?? MAXBACKOFF
     const rate = opt.backoff || RATE
-    const max = opt.maxRetries || MAXRETRIES
+    const max = opt.maxRetries ?? MAXRETRIES
     let retries = 0
     while (true) {
       try {
@@ -47,7 +47,7 @@ export const retryBusy = <T>(fn: (path: string) => Promise<T>) => {
 // just retries, no async so no backoff
 export const retryBusySync = <T>(fn: (path: string) => T) => {
   const method = (path: string, opt: RimrafOptions) => {
-    const max = opt.maxRetries || MAXRETRIES
+    const max = opt.maxRetries ?? MAXRETRIES
     let retries = 0
     while (true) {
       try {
