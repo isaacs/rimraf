@@ -35,13 +35,16 @@ const wrap = (
     if (options.glob && isStrings(path)) {
       path = await glob(path, options.glob)
     }
-    return Array.isArray(path)
-      ? !!(
-          await Promise.all(
-            path.map(p => fn(pathArg(p, options), options)),
-          )
-        ).reduce((a, b) => a && b, true)
-      : !!(await fn(pathArg(path, options), options))
+    // check every path before deleting any of them, so that an
+    // invalid entry does not leave earlier deletions running
+    // after the call has already rejected
+    const paths = (Array.isArray(path) ? path : [path]).map(p =>
+      pathArg(p, options),
+    )
+    return !!(await Promise.all(paths.map(p => fn(p, options)))).reduce(
+      (a, b) => a && b,
+      true,
+    )
   }
   return rimraf
 }
@@ -55,11 +58,10 @@ const wrapSync = (fn: (p: string, o: RimrafSyncOptions) => boolean) => {
     if (options.glob && isStrings(path)) {
       path = globSync(path, options.glob)
     }
-    return Array.isArray(path)
-      ? !!path
-          .map(p => fn(pathArg(p, options), options))
-          .reduce((a, b) => a && b, true)
-      : !!fn(pathArg(path, options), options)
+    const paths = (Array.isArray(path) ? path : [path]).map(p =>
+      pathArg(p, options),
+    )
+    return !!paths.map(p => fn(p, options)).reduce((a, b) => a && b, true)
   }
   return rimraf
 }

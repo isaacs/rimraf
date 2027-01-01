@@ -179,6 +179,22 @@ describe('actually delete some stuff', () => {
     await rimraf(path)
     assert.throws(() => statSync(path), { code: 'ENOENT' })
   })
+  test('invalid path in array deletes nothing, async', async () => {
+    const path = testdir(fixture)
+    await assert.rejects(rimraf([path, '/']), {
+      code: 'ERR_PRESERVE_ROOT',
+    })
+    // give a deletion that was started anyway time to land
+    await new Promise(res => setTimeout(res, 50))
+    statSync(path + '/a')
+  })
+  test('invalid path in array deletes nothing, sync', () => {
+    const path = testdir(fixture)
+    assert.throws(() => rimraf.sync([path, '/']), {
+      code: 'ERR_PRESERVE_ROOT',
+    })
+    statSync(path + '/a')
+  })
 })
 
 test('accept array of paths as first arg', async () => {
