@@ -97,6 +97,9 @@ const rimrafWindowsDir = async (
   opt: RimrafAsyncOptions,
   ent: Dirent | Stats,
   state = START,
+  // files the filter already said to keep, so the second pass
+  // does not ask about them again
+  filtered = new Set<string>(),
 ): Promise<boolean> => {
   opt?.signal?.throwIfAborted()
 
@@ -112,7 +115,11 @@ const rimrafWindowsDir = async (
         throw entries
       }
     }
+    if (filtered.has(path)) {
+      return false
+    }
     if (opt.filter && !(await opt.filter(path, ent))) {
+      filtered.add(path)
       return false
     }
     // is a file
@@ -124,13 +131,13 @@ const rimrafWindowsDir = async (
   const removedAll = (
     await Promise.all(
       entries.map(ent =>
-        rimrafWindowsDir(resolve(path, ent.name), opt, ent, s),
+        rimrafWindowsDir(resolve(path, ent.name), opt, ent, s, filtered),
       ),
     )
   ).every(v => v === true)
 
   if (state === START) {
-    return rimrafWindowsDir(path, opt, ent, FINISH)
+    return rimrafWindowsDir(path, opt, ent, FINISH, filtered)
   } else if (state === FINISH) {
     if (opt.preserveRoot === false && path === parse(path).root) {
       return false
@@ -151,6 +158,7 @@ const rimrafWindowsDirSync = (
   opt: RimrafSyncOptions,
   ent: Dirent | Stats,
   state = START,
+  filtered = new Set<string>(),
 ): boolean => {
   const entries = ent.isDirectory() ? readdirOrErrorSync(path) : null
   if (!Array.isArray(entries)) {
@@ -164,7 +172,11 @@ const rimrafWindowsDirSync = (
         throw entries
       }
     }
+    if (filtered.has(path)) {
+      return false
+    }
     if (opt.filter && !opt.filter(path, ent)) {
+      filtered.add(path)
       return false
     }
     // is a file
@@ -176,11 +188,12 @@ const rimrafWindowsDirSync = (
   for (const ent of entries) {
     const s = state === START ? CHILD : state
     const p = resolve(path, ent.name)
-    removedAll = rimrafWindowsDirSync(p, opt, ent, s) && removedAll
+    removedAll =
+      rimrafWindowsDirSync(p, opt, ent, s, filtered) && removedAll
   }
 
   if (state === START) {
-    return rimrafWindowsDirSync(path, opt, ent, FINISH)
+    return rimrafWindowsDirSync(path, opt, ent, FINISH, filtered)
   } else if (state === FINISH) {
     if (opt.preserveRoot === false && path === parse(path).root) {
       return false
